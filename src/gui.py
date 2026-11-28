@@ -12,6 +12,7 @@ def main() -> None:
         st.Page("pages/1_upload_document.py", title="Extract images"),
         st.Page("pages/2_preprocess_image.py", title="Preprocess"),
         st.Page("pages/3_ocr_viet.py", title="Run Viet OCR"),
+        st.Page("pages/3_ocr_sino_nom.py", title="Run SinoNom OCR"),
         st.Page("pages/4_postprocess_image.py", title="Postprocess"),
     ]
     st.navigation(pages).run()
