@@ -62,6 +62,8 @@ try:
     from ..ppocr import (
         PPOCRLabelAnnotation,
         PPOCRLabelPage,
+        normalize_transcription,
+        parse_label_txt,
         write_file_state_txt,
         write_label_txt,
     )
@@ -69,6 +71,8 @@ except ImportError:
     from ppocr import (  # type: ignore[no-redef]
         PPOCRLabelAnnotation,
         PPOCRLabelPage,
+        normalize_transcription,
+        parse_label_txt,
         write_file_state_txt,
         write_label_txt,
     )
@@ -203,12 +207,122 @@ def _load_api_result(json_path: Path) -> list[dict] | None:
     return None
 
 
-def _init_bbox_state(index: int, json_path: Path) -> None:
-    """Populate ``sino_bbox_state_<index>`` from the API result JSON."""
+def _sino_staging_path(document_name: str) -> Path:
+    """Return the path to the Sino-Nom staging JSONL file."""
+    return Path(document_name) / "ch" / "ocr_result_staging.jsonl"
+
+
+def _sync_sino_staging_file(
+    confirmed_pages: dict[int, dict], document_name: str
+) -> None:
+    """Rewrite the Sino-Nom staging file with all confirmed pages in JSONL format."""
+    staging = _sino_staging_path(document_name)
+    staging.parent.mkdir(parents=True, exist_ok=True)
+    with staging.open("w", encoding="utf-8") as f:
+        for idx in sorted(confirmed_pages):
+            page_dict = confirmed_pages[idx]
+            if page_dict is not None:
+                f.write(json.dumps(page_dict, ensure_ascii=False) + "\n")
+
+
+def _load_sino_staging(document_name: str) -> list[PPOCRLabelPage]:
+    """Load confirmed pages from ``ocr_result_staging.jsonl`` or fallback ``Label.txt``."""
+    staging = _sino_staging_path(document_name)
+    pages: list[PPOCRLabelPage] = []
+    if staging.exists():
+        for line in staging.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line:
+                try:
+                    pages.append(PPOCRLabelPage.model_validate_json(line))
+                except Exception:
+                    pass
+        if pages:
+            return pages
+
+    label_path = Path(document_name) / "ch" / "Label.txt"
+    if label_path.exists():
+        try:
+            return parse_label_txt(label_path)
+        except Exception:
+            pass
+    return pages
+
+
+def _reconstruct_bbox_state_from_staged(
+    raw_api: list[dict] | None,
+    staged_page: PPOCRLabelPage,
+) -> list[dict]:
+    """Rebuild ``sino_bbox_state_<index>`` from API results and a staged page.
+
+    Boxes present in *staged_page* are marked ``removed=False``; boxes from
+    *raw_api* absent from *staged_page* are marked ``removed=True`` so they can
+    still be restored in the UI.
+    """
+    if not raw_api:
+        return [
+            {
+                "original_index": i + 1,
+                "transcription": ann.transcription,
+                "points": ann.points,
+                "removed": False,
+            }
+            for i, ann in enumerate(staged_page.annotations)
+        ]
+
+    remaining_staged = list(staged_page.annotations)
+    reconstructed: list[dict] = []
+
+    for i, r in enumerate(raw_api):
+        r_pts = r["points"]
+        r_norm = normalize_transcription(r["transcription"])
+        matched_pos: int | None = None
+        for j, ann in enumerate(remaining_staged):
+            if ann.points == r_pts and ann.transcription == r_norm:
+                matched_pos = j
+                break
+        if matched_pos is not None:
+            remaining_staged.pop(matched_pos)
+            removed = False
+        else:
+            removed = True
+        reconstructed.append(
+            {
+                "original_index": i + 1,
+                "transcription": r["transcription"],
+                "points": r_pts,
+                "removed": removed,
+            }
+        )
+
+    next_idx = len(reconstructed) + 1
+    for ann in remaining_staged:
+        reconstructed.append(
+            {
+                "original_index": next_idx,
+                "transcription": ann.transcription,
+                "points": ann.points,
+                "removed": False,
+            }
+        )
+        next_idx += 1
+
+    return reconstructed
+
+
+def _init_bbox_state(
+    index: int,
+    json_path: Path,
+    staged_page: PPOCRLabelPage | None = None,
+) -> None:
+    """Populate ``sino_bbox_state_<index>`` from staging or the API result JSON."""
     key = f"sino_bbox_state_{index}"
     if key in st.session_state:
         return
     raw = _load_api_result(json_path)
+    if staged_page is not None:
+        st.session_state[key] = _reconstruct_bbox_state_from_staged(raw, staged_page)
+        return
     if raw is None:
         st.session_state[key] = []
         return
@@ -630,14 +744,25 @@ def _perform_export(
     state_path = output_dir / "fileState.txt"
 
     pages_to_write: list[PPOCRLabelPage] = []
+    confirmed_pages: dict[int, dict] = st.session_state.get("sino_confirmed_pages", {})
     for i, img_path in enumerate(image_files):
         if not confirmed_flags.get(i):
             continue
-        image_path_str = f"ch/{img_path.name}"
-        bbox_states: list[dict] = st.session_state.get(f"sino_bbox_state_{i}", [])
-        raw_num = st.session_state.get(f"sino_page_num_{i}", "")
-        doc_page = parse_page_number(str(raw_num)) if raw_num else None
-        pages_to_write.append(_build_ppocr_page(image_path_str, bbox_states, doc_page))
+        bbox_key = f"sino_bbox_state_{i}"
+        if bbox_key in st.session_state:
+            image_path_str = f"ch/{img_path.name}"
+            bbox_states: list[dict] = st.session_state[bbox_key]
+            raw_num = st.session_state.get(f"sino_page_num_{i}", "")
+            doc_page = parse_page_number(str(raw_num)) if raw_num else None
+            pages_to_write.append(
+                _build_ppocr_page(image_path_str, bbox_states, doc_page)
+            )
+        elif i in confirmed_pages and confirmed_pages[i] is not None:
+            pages_to_write.append(PPOCRLabelPage.model_validate(confirmed_pages[i]))
+        else:
+            pages_to_write.append(
+                PPOCRLabelPage(image_path=f"ch/{img_path.name}", annotations=[])
+            )
 
     if not pages_to_write:
         raise ValueError("No confirmed pages to export.")
@@ -760,15 +885,44 @@ def main() -> None:
         st.stop()
 
     total = len(image_files)
+    sino_sig = f"{document_name}_{total}"
+
+    if st.session_state.get("sino_images_signature") != sino_sig:
+        st.session_state.sino_images_signature = sino_sig
+        st.session_state.sino_current_index = 0
+        st.session_state.sino_page_cache = {}
+        st.session_state.sino_confirmed_flags = {}
+        st.session_state.sino_confirmed_pages = {}
+        for k in list(st.session_state.keys()):
+            if k.startswith(("sino_bbox_state_", "sino_page_num_")):
+                del st.session_state[k]
+
+        name_to_idx = {p.name: idx for idx, p in enumerate(image_files)}
+        for sp in _load_sino_staging(document_name):
+            p_idx = name_to_idx.get(Path(sp.image_path).name)
+            if p_idx is None:
+                continue
+            st.session_state.sino_confirmed_flags[p_idx] = True
+            st.session_state.sino_confirmed_pages[p_idx] = sp.model_dump()
+            doc_nums = [
+                a.document_page_number
+                for a in sp.annotations
+                if a.document_page_number is not None
+            ]
+            if doc_nums:
+                st.session_state[f"sino_page_num_{p_idx}"] = str(doc_nums[0])
 
     if "sino_current_index" not in st.session_state:
         st.session_state.sino_current_index = 0
     if "sino_confirmed_flags" not in st.session_state:
         st.session_state.sino_confirmed_flags = {}
+    if "sino_confirmed_pages" not in st.session_state:
+        st.session_state.sino_confirmed_pages = {}
     if "sino_page_cache" not in st.session_state:
         st.session_state.sino_page_cache = {}
 
     confirmed_flags: dict[int, bool] = st.session_state.sino_confirmed_flags
+    confirmed_pages: dict[int, dict] = st.session_state.sino_confirmed_pages
     index = max(0, min(int(st.session_state.sino_current_index), total - 1))
     st.session_state.sino_current_index = index
     n_confirmed = sum(1 for i in range(total) if confirmed_flags.get(i))
@@ -869,7 +1023,9 @@ def main() -> None:
             f"⚠️ API result not found: `{json_path}`. "
             "Bounding box list will be empty for this page."
         )
-    _init_bbox_state(index, json_path)
+    staged_raw = confirmed_pages.get(index)
+    staged_page = PPOCRLabelPage.model_validate(staged_raw) if staged_raw else None
+    _init_bbox_state(index, json_path, staged_page=staged_page)
 
     # ------------------------------------------------------------------
     # Combined 2-column workspace
@@ -942,8 +1098,21 @@ def main() -> None:
         "✅ Confirm page" if not confirmed_flags.get(index) else "🔄 Re-confirm page"
     )
     if st.button(confirm_label, type="primary", use_container_width=True):
+        bbox_states = st.session_state.get(f"sino_bbox_state_{index}", [])
+        raw_num = st.session_state.get(f"sino_page_num_{index}", "")
+        doc_page = parse_page_number(str(raw_num)) if raw_num else None
+        page_obj = _build_ppocr_page(f"ch/{img_path.name}", bbox_states, doc_page)
+
         confirmed_flags[index] = True
         st.session_state.sino_confirmed_flags = confirmed_flags
+        confirmed_pages[index] = page_obj.model_dump()
+        st.session_state.sino_confirmed_pages = confirmed_pages
+
+        try:
+            _sync_sino_staging_file(confirmed_pages, document_name)
+        except Exception as exc:
+            st.error(f"Could not write staging file: {exc}")
+
         if index + 1 < total:
             st.session_state.sino_current_index = index + 1
         st.rerun()
