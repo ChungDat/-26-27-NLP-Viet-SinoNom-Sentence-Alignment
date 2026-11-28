@@ -60,42 +60,7 @@ flowchart TD
     BOX --> TXT --> HUMAN --> MAP --> SENT --> OUT
 ```
 
-## 3. Cài đặt
-
-### Yêu cầu hệ thống
-
-- **Python** `>= 3.12, < 3.14`
-- **uv** để quản lý môi trường và thư viện
-- **Tesseract OCR** kèm dữ liệu tiếng Việt (`vie`), dùng cho OCR Quốc ngữ:
-  - Ubuntu/Debian: `sudo apt update && sudo apt install -y tesseract-ocr tesseract-ocr-vie`
-  - Arch: `sudo pacman -S tesseract tesseract-data-vie`
-  - macOS (Homebrew): `brew install tesseract tesseract-lang`
-  - Windows: tải bộ cài từ [UB-Mannheim Tesseract](https://github.com/UB-Mannheim/tesseract/wiki), chọn dữ liệu `vie.traineddata` và thêm vào `PATH`.
-
-### Các bước
-
-```bash
-git clone https://github.com/ChungDat/-26-27-NLP-Viet-SinoNom-Sentence-Alignment.git
-cd -26-27-NLP-Viet-SinoNom-Sentence-Alignment   # thư mục trùng tên repo
-uv sync                                          # cài thư viện theo uv.lock (đã pin phiên bản)
-```
-
-### Biến môi trường
-
-Module OCR Nôm gọi API của `https://kimhannom.fit.hcmus.edu.vn/` và cần token xác thực. Tạo file `.env` ở thư mục gốc (file này không được commit):
-
-```env
-TOKEN="your_kimhannom_jwt_token_here"
-```
-
-## 4. Chạy ứng dụng
-
-```bash
-uv run streamlit run src/gui.py
-```
-
-Giao diện cho phép: tải tài liệu, chọn khoảng trang để tách ảnh, chỉnh tham số tiền xử lý theo thời gian thực, xem bounding box, chạy OCR, và xem hoặc sửa văn bản trước khi lưu kết quả trung gian.
-
+ 
 ## 5. Các bước chi tiết
 
 ### Bước 1. Xác nhận phạm vi và kiểm tra nguồn
