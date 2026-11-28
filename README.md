@@ -1,8 +1,16 @@
 # Dóng hàng dữ liệu song song Hán Nôm – Quốc ngữ
 
-Đồ án xây dựng **bộ dữ liệu song song Hán Nôm – Quốc ngữ** từ sách scan, theo tài liệu _Hướng dẫn xây dựng dữ liệu song song Hán Nôm và Quốc ngữ_ (phiên bản v2.3, 13/11/2026).
+Đồ án xây dựng **bộ dữ liệu song song Hán Nôm – Quốc ngữ hiện đại** từ sách scan, theo tài liệu _Hướng dẫn xây dựng dữ liệu song song Hán Nôm và Quốc ngữ_ (phiên bản v2.3, 13/11/2026).
 
-## 1. Thông tin đề tài
+## 1. Giới thiệu
+
+Nguồn dữ liệu chính là các tài liệu lịch sử được scan dưới dạng PDF, chứa văn bản Hán Nôm và bản dịch Quốc ngữ tương ứng. Do tài liệu cũ thường bị xuống cấp, nhiễu scan, thấm mực mặt sau, bố cục phức tạp và kiểu chữ đặc thù, dự án xây dựng một pipeline OCR và dóng hàng bán tự động từ đầu đến cuối:
+
+- **Luồng Quốc ngữ:** tách trang, tiền xử lý hình thái học, nhận dạng bằng Tesseract OCR.
+- **Luồng Hán Nôm:** tách trang, nhận dạng bằng API Hán Nôm của nền tảng HCMUS CLC Sino-Nom.
+- **Kiểm tra thủ công & dóng hàng:** các box văn bản được kiểm tra, sửa lỗi, hậu xử lý (có kế hoạch dùng AI kiểm tra chính tả) rồi dóng hàng ở mức câu/đoạn.
+
+## 2. Thông tin đề tài
 
 | Mục                                    | Nội dung                                             |
 | -------------------------------------- | ---------------------------------------------------- |
@@ -23,87 +31,123 @@
 - Công thức độ tương đồng ≥ 95% **không áp dụng**; tiêu chí đánh giá do các thầy điều chỉnh cho sách này.
 - Dóng hàng dựa trên **quan hệ ngữ nghĩa** (tên riêng, con số, nội dung), không dựa trên số chữ.
 
-## 2. Tổng quan pipeline
+## 3. Cài đặt & yêu cầu hệ thống
 
-```mermaid
-flowchart TD
-    subgraph Input["1. Nguồn"]
-        PDF["PDF scan (Quốc ngữ ở đầu, Nôm ở cuối)"]
-    end
+### Yêu cầu
 
-    subgraph Prep["2. Tách ảnh & tiền xử lý"]
-        EXT["Tách trang (PyMuPDF, 300 DPI)"]
-        CLS["Đặt tên, xoay đúng hướng, phân thư mục ch / vi / blank / misc / missing"]
-        PRE["Tiền xử lý ảnh (nếu cần)"]
-    end
+1. **Python:** `>= 3.12, < 3.14`
+2. **Tesseract OCR:** cần cho `pytesseract` để nhận dạng Quốc ngữ.
+   - **Ubuntu/Debian:**
+     ```bash
+     sudo apt update
+     sudo apt install -y tesseract-ocr tesseract-ocr-vie
+     ```
+   - **Arch:**
+     ```bash
+     sudo pacman -S tesseract tesseract-data-vie
+     ```
+   - **macOS (Homebrew):**
+     ```bash
+     brew install tesseract tesseract-lang
+     ```
+   - **Windows:** tải bộ cài từ [UB-Mannheim Tesseract](https://github.com/UB-Mannheim/tesseract/wiki), chọn gói dữ liệu tiếng Việt (`vie.traineddata`) và thêm Tesseract vào `PATH`.
 
-    subgraph OCR["3. OCR"]
-        OCR_VN["Quốc ngữ: Tesseract (vie)"]
-        OCR_SN["Nôm: API kimhannom.fit.hcmus.edu.vn"]
-    end
+### Thiết lập môi trường
 
-    subgraph Clean["4. Làm sạch & kiểm tra"]
-        BOX["Chuẩn hóa box, gộp box thành câu"]
-        TXT["Làm sạch văn bản, kiểm tra chính tả"]
-        HUMAN["Kiểm tra thủ công (GUI Streamlit)"]
-    end
+1. **Clone repository:**
 
-    subgraph Align["5. Dóng hàng & xuất"]
-        MAP["Dò đối ứng trang ch ↔ vi (image_map)"]
-        SENT["Ghép câu ngắt trang, tách câu, dóng hàng"]
-        OUT["Xuất CSV + XLSX, Label.txt, fileState.txt"]
-    end
+   ```bash
+   git clone https://github.com/ChungDat/-26-27-NLP-Viet-SinoNom-Sentence-Alignment.git
+   cd -26-27-NLP-Viet-SinoNom-Sentence-Alignment
+   ```
 
-    PDF --> EXT --> CLS --> PRE
-    PRE --> OCR_VN --> BOX
-    PRE --> OCR_SN --> BOX
-    BOX --> TXT --> HUMAN --> MAP --> SENT --> OUT
-```
+2. **Cài thư viện Python bằng `uv`:**
 
-## 3. Cài đặt
+   ```bash
+   uv sync
+   ```
 
-### Yêu cầu hệ thống
+3. **Cấu hình biến môi trường (`.env`):**
+   Module OCR Hán Nôm kết nối tới nền tảng HCMUS Sino-Nom (`https://kimhannom.fit.hcmus.edu.vn/`) và cần Bearer token xác thực.
 
-- **Python** `>= 3.12, < 3.14`
-- **uv** để quản lý môi trường và thư viện
-- **Tesseract OCR** kèm dữ liệu tiếng Việt (`vie`), dùng cho OCR Quốc ngữ:
-  - Ubuntu/Debian: `sudo apt update && sudo apt install -y tesseract-ocr tesseract-ocr-vie`
-  - Arch: `sudo pacman -S tesseract tesseract-data-vie`
-  - macOS (Homebrew): `brew install tesseract tesseract-lang`
-  - Windows: tải bộ cài từ [UB-Mannheim Tesseract](https://github.com/UB-Mannheim/tesseract/wiki), chọn dữ liệu `vie.traineddata` và thêm vào `PATH`.
+   Tạo file `.env` ở thư mục gốc:
 
-### Các bước
+   ```bash
+   touch .env
+   ```
 
-```bash
-git clone https://github.com/ChungDat/-26-27-NLP-Viet-SinoNom-Sentence-Alignment.git
-cd -26-27-NLP-Viet-SinoNom-Sentence-Alignment   # thư mục trùng tên repo
-uv sync                                          # cài thư viện theo uv.lock (đã pin phiên bản)
-```
+   Thêm token vào `.env`:
 
-### Biến môi trường
+   ```env
+   TOKEN="your_kimhannom_jwt_token_here"
+   ```
 
-Module OCR Nôm gọi API của `https://kimhannom.fit.hcmus.edu.vn/` và cần token xác thực. Tạo file `.env` ở thư mục gốc (file này không được commit):
-
-```env
-TOKEN="your_kimhannom_jwt_token_here"
-```
+---
 
 ## 4. Chạy ứng dụng
+
+Chạy giao diện Streamlit để thực hiện và kiểm tra các bước tách trang, tiền xử lý và OCR:
 
 ```bash
 uv run streamlit run src/gui.py
 ```
 
-Giao diện cho phép: tải tài liệu, chọn khoảng trang để tách ảnh, chỉnh tham số tiền xử lý theo thời gian thực, xem bounding box, chạy OCR, và xem hoặc sửa văn bản trước khi lưu kết quả trung gian.
+Giao diện cho phép tải tài liệu lên, chỉnh tham số hình thái học theo thời gian thực, xem bounding box, chạy OCR và duyệt văn bản đã trích xuất.
 
-## 5. Các bước chi tiết
+---
 
-### Bước 1. Xác nhận phạm vi và kiểm tra nguồn
+## 5. Pipeline
+
+Pipeline gồm các giai đoạn theo mô-đun cho cả hai luồng tài liệu:
+
+```mermaid
+flowchart TD
+    subgraph Input["1. Nguồn"]
+        PDF_VN["PDF scan Quốc ngữ (đầu file)"]
+        PDF_SN["PDF scan Hán Nôm (cuối file)"]
+    end
+
+    subgraph Extraction["2. Tách ảnh & tiền xử lý"]
+        EXT_VN["Tách trang (PyMuPDF, 300 DPI)"]
+        EXT_SN["Tách trang (PyMuPDF, 300 DPI)"]
+        CLS["Đặt tên, xoay đúng hướng,<br/>phân thư mục ch / vi / blank / misc / missing"]
+        PRE_VN["Tiền xử lý hình thái học<br/>(khử nhiễu, nhị phân hóa, dilation/erosion)"]
+        PRE_SN["Chuẩn bị ảnh / cắt (nếu cần)"]
+    end
+
+    subgraph Recognition["3. OCR"]
+        OCR_VN["OCR Quốc ngữ<br/>(PyTesseract - vie)"]
+        OCR_SN["OCR Hán Nôm<br/>(API kimhannom.fit.hcmus.edu.vn)"]
+    end
+
+    subgraph Review["4. Hậu xử lý & kiểm tra"]
+        BOX_MERGE["Chuẩn hóa box, gộp box thành câu"]
+        SPELL_CHK["Làm sạch văn bản,<br/>kiểm tra chính tả Quốc ngữ (AI / từ điển)"]
+        HUMAN_REV["Kiểm tra thủ công<br/>(GUI Streamlit)"]
+    end
+
+    subgraph Output["5. Dóng hàng & xuất"]
+        MAP["Dò đối ứng trang ch ↔ vi (image_map)"]
+        ALIGN["Ghép câu ngắt trang, tách câu,<br/>dóng hàng Quốc ngữ ↔ Hán Nôm"]
+        SAVE["Xuất CSV + XLSX,<br/>Label.txt, fileState.txt"]
+    end
+
+    PDF_VN --> EXT_VN --> CLS
+    PDF_SN --> EXT_SN --> CLS
+    CLS --> PRE_VN --> OCR_VN --> BOX_MERGE
+    CLS --> PRE_SN --> OCR_SN --> BOX_MERGE
+    BOX_MERGE --> SPELL_CHK --> HUMAN_REV
+    HUMAN_REV --> MAP --> ALIGN --> SAVE
+```
+
+### Các bước chi tiết
+
+#### Bước 1. Xác nhận phạm vi và kiểm tra nguồn
 
 - Xác nhận tên sách, phạm vi được giao, nguồn Nôm và Quốc ngữ. Chưa chắc hai bản cùng phạm vi thì chưa OCR hàng loạt.
 - Nếu hơn 20% trang Nôm rách hoặc mờ thì báo người giao tài liệu trước khi làm.
 
-### Bước 2. Tách PDF thành ảnh và phân loại
+#### Bước 2. Tách PDF thành ảnh và phân loại
 
 - Dùng `src/extraction.py` (PyMuPDF), mặc định 300 DPI, **giữ độ phân giải gốc càng cao càng tốt**.
 - Tên ảnh: `<Tên sách>.<Số trang>[_<Số ảnh>].jpg`
@@ -115,7 +159,7 @@ Giao diện cho phép: tải tài liệu, chọn khoảng trang để tách ản
 - Phân vào thư mục: `ch`, `vi`, `intro`, `ref`, `toc`, `blank`, `misc`, `missing/ch`, `missing/vi`.
 - Nếu có chỉnh ảnh (sáng, nét, xoay) thì phải ghép lại thành `<Tên sách>_updated.pdf` và báo người giao sách.
 
-### Bước 3. Phát hiện trang mất do scan
+#### Bước 3. Phát hiện trang mất do scan
 
 Dựa vào **số trang in sẵn** trên sách (không dựa vào số trang trong PDF):
 
@@ -127,21 +171,23 @@ Dựa vào **số trang in sẵn** trên sách (không dựa vào số trang tro
 
 Mọi trang mất do scan đều ghi vào `image_map`.
 
-### Bước 4. Tiền xử lý ảnh (tùy chọn)
+#### Bước 4. Tiền xử lý ảnh (tùy chọn)
 
-- `src/preprocess.py`: khử nhiễu nền, nhị phân hóa, giãn và co hình thái (dilation/erosion). Tham số lưu ở `src/preprocess_settings.json`.
+- `src/preprocess.py`: khử nhiễu nền, làm mượt nét chữ, nhị phân hóa, giãn và co hình thái (dilation/erosion) để tách chữ khỏi nền tốt hơn. Tham số lưu ở `src/preprocess_settings.json`.
 - Chỉ dùng khi cải thiện kết quả OCR. Nhớ quy định về `_updated.pdf` ở Bước 2.
 
-### Bước 5. OCR
+#### Bước 5. OCR
 
 - **Quốc ngữ:** `src/ocr_viet.py` (PyTesseract, ngôn ngữ `vie`).
   - Quy định yêu cầu Quốc ngữ **chính xác tuyệt đối**. Sách T1 thường là bản dịch cũ (dấu thanh cũ, từ cổ, in mờ) nên Tesseract có thể chưa đủ. Nên thử thêm OCR đa năng (Qwen-VL, PaddleOCR-VL, Vintern…) và voting 2–3 mô hình. _(chưa làm)_
-- **Nôm:** `src/ocr_sino_nom.py` gọi API kimhannom: `image-upload → structure-classification → image-ocr`.
+- **Hán Nôm:** `src/ocr_sino_nom.py` gọi REST API `https://kimhannom.fit.hcmus.edu.vn/` theo chuỗi `image-upload → structure-classification → image-ocr` (endpoint OCR: `/api/web/clc-sinonom/image-ocr`).
   - Giới hạn: 25 lượt/phút, 50/giờ, 200/ngày, 600/tuần. Mỗi ảnh cần ít nhất 2 lượt nên phải lập kế hoạch và đặt độ trễ giữa các request.
   - Nếu bounding box từ `image-ocr` không hợp lệ: chỉnh lại box, cắt từng dòng rồi dùng `image-rec`.
 - Nên thử trên vài ảnh mẫu trước khi chạy cả sách.
 
-### Bước 6. Bounding box và làm sạch
+#### Bước 6. Bounding box, gộp câu và làm sạch
+
+Gộp các box mức chữ/dòng thành đơn vị đoạn hoặc câu dựa trên tọa độ không gian (`BOX_MERGE`).
 
 **Bounding box (định dạng PPOCRLabel):**
 
@@ -151,15 +197,20 @@ Mọi trang mất do scan đều ghi vào `image_map`.
 - Bỏ: số trang, tên sách, tiêu đề hoặc chân trang, dấu thư viện, ghi chú ngoài khung, tranh ảnh. Giữ tiêu đề chương mục thuộc nội dung chính nếu có bản dịch. Bảng biểu vẫn OCR.
 - Trang rách: chỉ đánh tới ranh giới rách. Trang mờ nhưng đọc được: đánh bình thường.
 
-**Làm sạch văn bản:**
+**Làm sạch văn bản và kiểm tra chính tả:**
 
 - Chung: loại dòng trùng do OCR lặp vùng; bỏ chú thích chân trang, chỉ mục như `[1]`, `(1)`, ghi chú dịch giả chèn giữa bản dịch; sửa ký tự rác và khoảng trắng bất thường; giữ nguyên tên riêng, niên hiệu, con số.
 - Nôm: viết liền, không tự thêm dấu câu. Chữ chưa có trong Unicode hoặc font thì ghi `〓` (U+3013), mỗi `〓` thay đúng một chữ, và liệt kê trong báo cáo.
 - Quốc ngữ: giữ nguyên cách viết gốc (từ cổ, dấu cũ như _Sài-Gòn_, _kỹ-sư_), chỉ sửa lỗi OCR. Từ ngắt bằng gạch ngang cuối dòng thì ghép lại và bỏ gạch (trừ tên riêng hoặc từ vốn có gạch nối như _A-ve_). Các dòng nối bằng 1 khoảng trắng.
+- Kiểm tra chính tả Quốc ngữ bằng từ điển và/hoặc mô hình AI _(đang lên kế hoạch)_, nhưng không sửa từ cổ và cách viết gốc.
 - **Không có ký tự xuống dòng trong ô CSV/XLSX** (cả Nôm lẫn Quốc ngữ).
 - Chữ Nôm lem, nhòe không thấy: dùng `[MASK]`. Quy định gốc viết cho dịch âm, nên cần hỏi thầy trước khi áp dụng cho sách dịch nghĩa.
 
-### Bước 7. Dò đối ứng trang và tạo `image_map`
+#### Bước 7. Kiểm tra thủ công (human-in-the-loop)
+
+- Giao diện `src/gui.py` cho phép đối chiếu box nhận dạng với ảnh gốc, sửa lỗi và lưu các file trung gian đã kiểm tra.
+
+#### Bước 8. Dò đối ứng trang và tạo `image_map`
 
 - Hai bản không theo thứ tự 1–1 theo số trang, nên phải dò đối ứng bằng nội dung (tên riêng, con số, tiêu đề).
 - File `<Tên sách>_image_map.json` (không bắt buộc nhưng nên làm):
@@ -179,7 +230,7 @@ Mọi trang mất do scan đều ghi vào `image_map`.
   ```
 - Các cặp sắp theo thứ tự đọc của bản Quốc ngữ. Trong vế `ch`, ảnh Nôm theo thứ tự đọc (số trang giảm dần). Hai vế không được cùng rỗng; một vế rỗng nghĩa là trang mất do scan.
 
-### Bước 8. Ghép câu, tách câu, dóng hàng
+#### Bước 9. Ghép câu, tách câu, dóng hàng
 
 - **Ghép câu bị ngắt do chuyển trang trước khi tách câu.** Với phần Nôm T1, câu ngắt ở cuối ảnh N tiếp tục ở đầu ảnh N−1. Câu ghép lấy `img_id` của ảnh chứa phần đầu câu; ảnh kế tiếp bắt đầu đánh số từ câu đầu tiên sau phần được nối.
 - Dấu gợi ý (không tuyệt đối): Nôm `。！？；：`, Quốc ngữ `.?!;:` kết hợp ngữ nghĩa (chú ý chữ viết tắt, số thứ tự, tên riêng có dấu chấm). Không tách câu quá ngắn (dưới khoảng 1–3 chữ).
@@ -189,7 +240,7 @@ Mọi trang mất do scan đều ghi vào `image_map`.
 - Luôn dóng hàng các trang có bản dịch, kể cả bìa và mục lục.
 - Module: `src/aligning.py`.
 
-### Bước 9. Xuất file dóng hàng
+#### Bước 10. Xuất file dóng hàng
 
 File `<Tên sách>.csv` (UTF-8 **có BOM**) và `<Tên sách>.xlsx`, cùng 5 cột:
 
@@ -204,6 +255,9 @@ File `<Tên sách>.csv` (UTF-8 **có BOM**) và `<Tên sách>.xlsx`, cùng 5 c�
 - Ghi bằng thư viện `csv` hoặc `pandas`, không tự ghép chuỗi.
 - Chuẩn hóa Unicode **NFC** cho cả hai vế.
 - `.xlsx` không tô màu.
+- Ngoài ra xuất `Label.txt` và `fileState.txt` (định dạng PPOCRLabel) cho từng thư mục ảnh.
+
+---
 
 ## 6. Kiểm tra tự động trước khi nộp
 
@@ -252,30 +306,30 @@ File PDF, tên theo tên file zip, gồm:
 - Trích dẫn (nếu có).
 - **Phụ lục 4 ảnh chụp:** một trang Nôm và một trang Quốc ngữ mở bằng PPOCRLabel (đúng format, box đúng vị trí); một trang tính `.xlsx` (không lỗi font); một trang tính `.csv` mở bình thường (không lệch cột).
 
-## 9. Tiến độ
+## 9. Tiến độ & checklist phát triển
 
 - [x] **a. OCR Quốc ngữ:** `src/ocr_viet.py` (PyTesseract).
-- [x] **b. Tích hợp OCR Nôm:** upload ảnh, phân loại bố cục, OCR qua API kimhannom (`src/ocr_sino_nom.py`).
-- [x] **c. Giao diện và kiểm tra thủ công:** Streamlit (`src/gui.py`).
+- [x] **b. Tích hợp OCR Hán Nôm:** upload ảnh, phân loại bố cục, OCR qua API kimhannom (`src/ocr_sino_nom.py`).
+- [x] **c. Giao diện & kiểm tra thủ công:** Streamlit (`src/gui.py`) cho tách PDF, chỉnh tham số tiền xử lý, chạy OCR và sửa lỗi bán tự động.
 - [ ] **d. Đặt tên ảnh, phân thư mục, phát hiện trang mất do scan.**
-- [ ] **e. Gộp bounding box thành câu** (gom theo tọa độ).
+- [ ] **e. Gộp bounding box thành câu:** thuật toán gom cụm theo tọa độ để gộp box chữ/từ thành khối câu hoàn chỉnh.
 - [ ] **f. Xuất PPOCRLabel:** `Label.txt`, `fileState.txt`.
-- [ ] **g. Làm sạch văn bản** và kiểm tra chính tả Quốc ngữ (từ điển hoặc mô hình, có thể dùng AI hỗ trợ).
+- [ ] **g. Làm sạch văn bản & sửa chính tả Quốc ngữ:** từ điển hoặc mô hình ngôn ngữ/seq2seq để phát hiện và sửa lỗi OCR (có thể dùng AI hỗ trợ).
 - [ ] **h. Dò đối ứng trang** và tạo `image_map.json`.
 - [ ] **i. Ghép câu ngắt trang, tách câu và dóng hàng** (`src/aligning.py`).
 - [ ] **j. Xuất `.csv` (UTF-8 BOM) và `.xlsx`** đúng 5 cột.
 - [ ] **k. Script kiểm tra tự động** trước khi nộp (mục 6).
-- [ ] **l. Benchmark tiền xử lý và OCR** (CER, WER qua `src/metric.py`): chỉ để nhóm đánh giá nội bộ, không phải tiêu chí nộp.
+- [ ] **l. Benchmark tiền xử lý & OCR:** đánh giá định lượng bằng CER, WER qua `src/metric.py` và `src/benchmark_viet.py`; chỉ để nhóm đánh giá nội bộ, không phải tiêu chí nộp.
 - [ ] **m. Thử thêm OCR đa năng cho Quốc ngữ** và voting.
 - [ ] **n. Báo cáo PDF, `USER_GUIDE.md`, `source.zip`.**
 
-## 10. Cấu trúc mã nguồn
+## 10. Cấu trúc dự án
 
 ```text
 .
 ├── pyproject.toml               # khai báo dự án uv và thư viện
-├── uv.lock                      # khóa phiên bản thư viện (pinned)
-├── README.md
+├── uv.lock                      # khóa phiên bản thư viện để cài đặt tái lập được
+├── README.md                    # tài liệu dự án
 ├── USER_GUIDE.md                # TODO: hướng dẫn chạy pipeline từ đầu đến cuối trên máy mới
 ├── .env                         # token API (không commit)
 ├── .gitignore
@@ -292,6 +346,7 @@ File PDF, tên theo tên file zip, gồm:
 ├── T1_Sách Truyện Các Thánh (Tháng 1)
 ├── T1_Sách Truyện Các Thánh (Tháng 2)
 ├── T1_Sách Truyện Các Thánh (Tháng 3)
+├── Dong_hang/                   # kết quả cuối cùng để nộp
 ├── Nom_Font/                    # font Hán Nôm
 └── dictionaries-*/              # từ điển, font tham khảo
 ```
@@ -305,12 +360,13 @@ File PDF, tên theo tên file zip, gồm:
 - Hướng dẫn xây dựng dữ liệu song song Hán Nôm và Quốc ngữ, v2.3 (13/11/2026).
 - Công cụ chuyển tự và OCR Hán Nôm: https://kimhannom.fit.hcmus.edu.vn/
 - PPOCRLabel (công cụ đánh nhãn bounding box).
+- Tesseract (UB-Mannheim build cho Windows): https://github.com/UB-Mannheim/tesseract/wiki
 
-## 13. Note trích xuất ảnh
+## 13. Ghi chú trích xuất ảnh
 
-Mỗi trang Quốc ngữ tương ứng một trang Hán Nôm
+Mỗi trang Quốc ngữ tương ứng một trang Hán Nôm.
 
-T1_Sách Truyện Các Thánh (Tháng 1) (470 trang)
+**T1_Sách Truyện Các Thánh (Tháng 1)** (470 trang)
 
 - Việt: 13 - 237
 - Hán Nôm: 241 - 465
@@ -318,7 +374,7 @@ T1_Sách Truyện Các Thánh (Tháng 1) (470 trang)
 - [x] Ảnh ngang: 338, 386, 430 (OCR lại)
 - [x] Ảnh 465 xếp lại (󰀋傳各聖 trước, 印在寧富堂)
 
-T1_Sách Truyện Các Thánh (Tháng 2) (458 trang)
+**T1_Sách Truyện Các Thánh (Tháng 2)** (458 trang)
 
 - Việt: 7 - 231
 - Hán Nôm: 234 - 456
@@ -331,7 +387,7 @@ T1_Sách Truyện Các Thánh (Tháng 2) (458 trang)
 - [x] Thêm 一 vào 454.jpg (ngày thứ nhất)
 - [x] Ảnh 456.jpg xếp lại (󰀋傳各聖 trước, 印在寧富堂)
 
-T1_Sách Truyện Các Thánh (Tháng 3) (491 trang)
+**T1_Sách Truyện Các Thánh (Tháng 3)** (491 trang)
 
 - Việt: 5 - 245
 - Hán Nôm: 248 - 488
