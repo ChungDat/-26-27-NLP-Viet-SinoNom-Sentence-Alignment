@@ -315,23 +315,33 @@ T1_Sách Truyện Các Thánh (Tháng 1) (470 trang)
 - Việt: 13 - 237
 - Hán Nôm: 241 - 465
 - Extra: 1 - 12, 238 - 240, 466 - 470
+- [x] Ảnh ngang: 338, 386, 430 (OCR lại)
+- [x] Ảnh 465 xếp lại (󰀋傳各聖 trước, 印在寧富堂)
 
 T1_Sách Truyện Các Thánh (Tháng 2) (458 trang)
 
 - Việt: 7 - 231
 - Hán Nôm: 234 - 456
 - Extra: 1 - 6, 232 - 233, 457 - 458
+- Phần chữ Nôm offset 1, tới trang 294.jpg offset 3, tới trang 312.jpg offset 5
 - Phần chữ Nôm: trang thực của tài liệu
   - Mất 1 trang trống (dự đoán): 234
   - Mất 4 trang nội dung: 295, 296, 315, 316
   - 2 trang trùng: 424, 425
+- [x] Thêm 一 vào 454.jpg (ngày thứ nhất)
+- [x] Ảnh 456.jpg xếp lại (󰀋傳各聖 trước, 印在寧富堂)
 
 T1_Sách Truyện Các Thánh (Tháng 3) (491 trang)
 
 - Việt: 5 - 245
 - Hán Nôm: 248 - 488
 - Extra: 1 - 4, 246 - 247, 489 - 491
-- Phần Quốc ngữ của Tháng 3 có offset 2, tới trang PDF 93 có offset 4, phần chữ Nôm offset 3
+- Phần Quốc ngữ của Tháng 3 có offset 2, tới trang 93.jpg có offset 4, phần chữ Nôm offset 3
   - PDF trang 92.jpg (thì tài liệu là trang 94), trang 93.jpg thì tài liệu là trang 97
   - PDF trang 101.jpg thì tài liệu là trang 95, trang 102.jpg thì tài liệu là trang 96
   - Tới 103.jpg thì offset 2 trở lại
+- Phần chữ Nôm:
+  - Trang 412 và 413 bị ngược (409.jpg và 410.jpg)
+- [x] Ảnh ngang: 298.jpg, 430.jpg, 483.jpg (OCR lại)
+- [x] Ảnh ngược: 372.jpg
+- Ảnh "nhăn": 390.jpg

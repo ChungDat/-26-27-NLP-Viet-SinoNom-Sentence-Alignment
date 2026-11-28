@@ -139,6 +139,66 @@ class TestSinoNomStaging(unittest.TestCase):
             self.assertEqual(parsed[0].annotations[0].document_page_number, 10)
             self.assertEqual(parsed[1].annotations[0].document_page_number, 11)
 
+    def test_perform_export_preserves_page_number_when_widget_key_gc(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            doc_dir = Path(tmp) / "DocE"
+            ch_dir = doc_dir / "ch"
+            ch_dir.mkdir(parents=True)
+            img0 = ch_dir / "DocE.001.jpg"
+            img1 = ch_dir / "DocE.002.jpg"
+            img0.write_bytes(b"")
+            img1.write_bytes(b"")
+
+            staged_p0 = _sample_page("DocE.001.jpg", doc_page=241)
+            staged_p1 = _sample_page("DocE.002.jpg", doc_page=242)
+            bbox_entry = {
+                "original_index": 1,
+                "transcription": "天主",
+                "points": [[10, 20], [50, 20], [50, 60], [10, 60]],
+                "removed": False,
+            }
+
+            # Simulate visiting both pages (so sino_bbox_state_* exists) and navigating
+            # away from page 1 (so widget key sino_page_num_1 was deleted by Streamlit).
+            fake_state = {
+                "sino_bbox_state_0": [bbox_entry],
+                "sino_bbox_state_1": [bbox_entry],
+                "sino_page_num_0": "241",
+                "sino_page_numbers": {0: "241", 1: "242"},
+                "sino_confirmed_pages": {
+                    0: staged_p0.model_dump(),
+                    1: staged_p1.model_dump(),
+                },
+            }
+            with patch.object(st, "session_state", fake_state):
+                n_pages, label_path, _ = SINO_MOD._perform_export(
+                    [img0, img1],
+                    str(doc_dir),
+                    {0: True, 1: True},
+                    overwrite=True,
+                )
+
+            self.assertEqual(n_pages, 2)
+            parsed = parse_label_txt(label_path)
+            self.assertEqual(parsed[0].annotations[0].document_page_number, 241)
+            self.assertEqual(parsed[1].annotations[0].document_page_number, 242)
+
+    def test_apply_ocr_result_tess_fallback_and_reextract_on_confirmed(self) -> None:
+        fake_state: dict = {
+            "sino_page_numbers": {},
+            "sino_force_ocr_populate": 0,
+        }
+        with patch.object(st, "session_state", fake_state):
+            # Confirmed page with empty page number + VLM empty -> falls back to tess
+            SINO_MOD._apply_ocr_result_to_page_num(
+                0,
+                {"vlm": "", "tess": "241"},
+                confirmed=True,
+            )
+            self.assertEqual(fake_state["sino_page_numbers"][0], "241")
+            self.assertEqual(fake_state["sino_page_num_0"], "241")
+            self.assertNotIn("sino_force_ocr_populate", fake_state)
+
 
 if __name__ == "__main__":
     unittest.main()

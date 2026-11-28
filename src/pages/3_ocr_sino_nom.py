@@ -430,6 +430,50 @@ def _start_bg_ocr(
     threading.Thread(target=_bg_task, daemon=True).start()
 
 
+def _pick_extracted_page_number(result: dict | None) -> str:
+    """Return the preferred extracted page number (VLM first, Tesseract fallback)."""
+    if not result:
+        return ""
+    return str(result.get("vlm") or result.get("tess") or "")
+
+
+def _get_page_num_str(
+    index: int, confirmed_pages: dict[int, dict] | None = None
+) -> str:
+    """Return the persisted page number string for *index* across page switches."""
+    widget_key = f"sino_page_num_{index}"
+    if widget_key in st.session_state:
+        return str(st.session_state[widget_key])
+    page_numbers: dict[int, str] = st.session_state.get("sino_page_numbers", {})
+    if index in page_numbers:
+        return str(page_numbers[index])
+    if confirmed_pages and index in confirmed_pages and confirmed_pages[index]:
+        for ann in confirmed_pages[index].get("annotations", []):
+            num = ann.get("document_page_number")
+            if num is not None:
+                return str(num)
+    return ""
+
+
+def _apply_ocr_result_to_page_num(
+    idx: int, result: dict, confirmed: bool
+) -> None:
+    """Populate the page-number state from *result* when appropriate."""
+    extracted = _pick_extracted_page_number(result)
+    force_idx = st.session_state.get("sino_force_ocr_populate")
+    forced = force_idx == idx
+    if forced:
+        st.session_state.pop("sino_force_ocr_populate", None)
+
+    page_numbers: dict[int, str] = st.session_state.setdefault("sino_page_numbers", {})
+    existing = page_numbers.get(idx, "") or str(
+        st.session_state.get(f"sino_page_num_{idx}", "")
+    )
+    if extracted and (forced or not confirmed or not existing):
+        page_numbers[idx] = extracted
+        st.session_state[f"sino_page_num_{idx}"] = extracted
+
+
 def _check_bg_ocr_and_status(curr_idx: int, total_pages: int, confirmed: bool) -> None:
     """Poll background OCR for *curr_idx* and display status for current/next page."""
     with _PREFETCH_LOCK:
@@ -438,10 +482,7 @@ def _check_bg_ocr_and_status(curr_idx: int, total_pages: int, confirmed: bool) -
 
     if curr_ready_data is not None:
         st.session_state.sino_page_cache[curr_idx] = curr_ready_data
-        if not confirmed:
-            st.session_state[f"sino_page_num_{curr_idx}"] = curr_ready_data.get(
-                "vlm", ""
-            )
+        _apply_ocr_result_to_page_num(curr_idx, curr_ready_data, confirmed)
         try:
             st.rerun(scope="app")
         except TypeError:
@@ -456,8 +497,9 @@ def _check_bg_ocr_and_status(curr_idx: int, total_pages: int, confirmed: bool) -
     if next_idx < total_pages:
         with _PREFETCH_LOCK:
             next_running = next_idx in _PREFETCH_IN_PROGRESS
-            next_ready = next_idx in _PREFETCH_CACHE or next_idx in st.session_state.get(
-                "sino_page_cache", {}
+            next_ready = (
+                next_idx in _PREFETCH_CACHE
+                or next_idx in st.session_state.get("sino_page_cache", {})
             )
         if next_running:
             st.caption(
@@ -472,13 +514,17 @@ def _check_bg_ocr_and_status(curr_idx: int, total_pages: int, confirmed: bool) -
 if hasattr(st, "fragment"):
 
     @st.fragment(run_every="0.5s")
-    def _render_prefetch_status(curr_idx: int, total_pages: int, confirmed: bool) -> None:
+    def _render_prefetch_status(
+        curr_idx: int, total_pages: int, confirmed: bool
+    ) -> None:
         """Render live auto-updating background OCR & prefetch indicator."""
         _check_bg_ocr_and_status(curr_idx, total_pages, confirmed)
 
 else:
 
-    def _render_prefetch_status(curr_idx: int, total_pages: int, confirmed: bool) -> None:
+    def _render_prefetch_status(
+        curr_idx: int, total_pages: int, confirmed: bool
+    ) -> None:
         """Render static background OCR & prefetch indicator."""
         _check_bg_ocr_and_status(curr_idx, total_pages, confirmed)
 
@@ -589,6 +635,7 @@ def _render_page_number_controls(
     if st.button(btn_label, key=f"sino_extract_btn_{index}"):
         st.session_state["sino_ocr_started"] = True
         st.session_state["sino_crop_signature"] = crop_box
+        st.session_state["sino_force_ocr_populate"] = index
         st.session_state.sino_page_cache.pop(index, None)
         with _PREFETCH_LOCK:
             _PREFETCH_CACHE.pop(index, None)
@@ -596,6 +643,7 @@ def _render_page_number_controls(
         st.rerun()
 
     page_num_key = f"sino_page_num_{index}"
+    page_numbers: dict[int, str] = st.session_state.setdefault("sino_page_numbers", {})
 
     if result:
         tess_digits = result.get("tess", "")
@@ -624,15 +672,21 @@ def _render_page_number_controls(
             )
 
         if page_num_key not in st.session_state:
-            st.session_state[page_num_key] = vlm_digits
-        st.text_input("✏️ Document page number (edit if incorrect)", key=page_num_key)
+            st.session_state[page_num_key] = page_numbers.get(
+                index, _pick_extracted_page_number(result)
+            )
+        val = st.text_input(
+            "✏️ Document page number (edit if incorrect)", key=page_num_key
+        )
+        page_numbers[index] = val
     else:
         if page_num_key not in st.session_state:
-            st.session_state[page_num_key] = ""
-        st.text_input(
+            st.session_state[page_num_key] = page_numbers.get(index, "")
+        val = st.text_input(
             "✏️ Document page number (type manually if OCR failed)",
             key=page_num_key,
         )
+        page_numbers[index] = val
 
 
 def _render_bbox_list(index: int) -> None:
@@ -644,7 +698,7 @@ def _render_bbox_list(index: int) -> None:
     if not bbox_states:
         st.warning(
             "No bounding boxes loaded for this page. "
-            "Check that the API result JSON exists in `api-result/`."
+            "Check that the API result JSON exists in `api_result/`."
         )
         return
 
@@ -752,8 +806,8 @@ def _perform_export(
         if bbox_key in st.session_state:
             image_path_str = f"ch/{img_path.name}"
             bbox_states: list[dict] = st.session_state[bbox_key]
-            raw_num = st.session_state.get(f"sino_page_num_{i}", "")
-            doc_page = parse_page_number(str(raw_num)) if raw_num else None
+            raw_num = _get_page_num_str(i, confirmed_pages=confirmed_pages)
+            doc_page = parse_page_number(raw_num) if raw_num else None
             pages_to_write.append(
                 _build_ppocr_page(image_path_str, bbox_states, doc_page)
             )
@@ -870,7 +924,7 @@ def main() -> None:
         st.stop()
 
     ch_dir = Path(document_name) / "ch"
-    api_dir = Path(document_name) / "api-result"
+    api_dir = Path(document_name) / "api_result"
 
     if not ch_dir.is_dir():
         st.warning(
@@ -893,6 +947,8 @@ def main() -> None:
         st.session_state.sino_page_cache = {}
         st.session_state.sino_confirmed_flags = {}
         st.session_state.sino_confirmed_pages = {}
+        st.session_state.sino_page_numbers = {}
+        st.session_state.pop("sino_force_ocr_populate", None)
         for k in list(st.session_state.keys()):
             if k.startswith(("sino_bbox_state_", "sino_page_num_")):
                 del st.session_state[k]
@@ -910,7 +966,9 @@ def main() -> None:
                 if a.document_page_number is not None
             ]
             if doc_nums:
-                st.session_state[f"sino_page_num_{p_idx}"] = str(doc_nums[0])
+                val = str(doc_nums[0])
+                st.session_state.sino_page_numbers[p_idx] = val
+                st.session_state[f"sino_page_num_{p_idx}"] = val
 
     if "sino_current_index" not in st.session_state:
         st.session_state.sino_current_index = 0
@@ -1031,55 +1089,86 @@ def main() -> None:
     # Combined 2-column workspace
     # ------------------------------------------------------------------
     st.divider()
-    col_img, col_bounding_box, col_crop = st.columns([2, 2, 1], gap="medium")
+    col_img, col_action = st.columns([2, 3])
 
-    with col_crop:
-        crop_box = _render_crop_sliders(img_w, img_h)
+    with col_action:
+        col_bounding_box, col_crop = st.columns([1.5, 1])
 
-        # Invalidate OCR cache and pause auto-OCR if crop box changed
-        if st.session_state.get("sino_crop_signature") != crop_box:
-            st.session_state["sino_crop_signature"] = crop_box
-            st.session_state["sino_ocr_started"] = False
-            st.session_state.sino_page_cache = {}
-            with _PREFETCH_LOCK:
-                _PREFETCH_CACHE.clear()
-                _PREFETCH_IN_PROGRESS.clear()
+        with col_crop:
+            crop_box = _render_crop_sliders(img_w, img_h)
 
-        if st.session_state.get("sino_ocr_started", False):
-            # Move prefetched result into session cache if already ready
-            with _PREFETCH_LOCK:
-                if index in _PREFETCH_CACHE:
-                    st.session_state.sino_page_cache[index] = _PREFETCH_CACHE.pop(index)
-                    if not confirmed_flags.get(index):
-                        st.session_state[f"sino_page_num_{index}"] = (
-                            st.session_state.sino_page_cache[index].get("vlm", "")
+            # Invalidate OCR cache and pause auto-OCR if crop box changed
+            if st.session_state.get("sino_crop_signature") != crop_box:
+                st.session_state["sino_crop_signature"] = crop_box
+                st.session_state["sino_ocr_started"] = False
+                st.session_state.sino_page_cache = {}
+                with _PREFETCH_LOCK:
+                    _PREFETCH_CACHE.clear()
+                    _PREFETCH_IN_PROGRESS.clear()
+
+            if st.session_state.get("sino_ocr_started", False):
+                # Move prefetched result into session cache if already ready
+                with _PREFETCH_LOCK:
+                    if index in _PREFETCH_CACHE:
+                        st.session_state.sino_page_cache[index] = _PREFETCH_CACHE.pop(
+                            index
+                        )
+                        _apply_ocr_result_to_page_num(
+                            index,
+                            st.session_state.sino_page_cache[index],
+                            bool(confirmed_flags.get(index)),
                         )
 
-            # Start background OCR for current image if not cached yet (non-blocking)
-            if index not in st.session_state.sino_page_cache:
-                _start_bg_ocr(index, img_path, crop_box)
+                # Start background OCR for current image if not cached yet (non-blocking)
+                if index not in st.session_state.sino_page_cache:
+                    _start_bg_ocr(index, img_path, crop_box)
 
-            # Background prefetch for next image
-            next_index = index + 1
-            if (
-                next_index < total
-                and next_index not in st.session_state.sino_page_cache
-            ):
-                _start_bg_ocr(next_index, image_files[next_index], crop_box)
+                # Background prefetch for next image
+                next_index = index + 1
+                if (
+                    next_index < total
+                    and next_index not in st.session_state.sino_page_cache
+                ):
+                    _start_bg_ocr(next_index, image_files[next_index], crop_box)
 
-            _render_prefetch_status(
-                index, total, bool(confirmed_flags.get(index))
-            )
-        else:
-            st.caption(
-                "ℹ️ Adjust the orange crop box, then click **Extract page number** to run OCR."
-            )
+                _render_prefetch_status(index, total, bool(confirmed_flags.get(index)))
+            else:
+                st.caption(
+                    "ℹ️ Adjust the orange crop box, then click **Extract page number** to run OCR."
+                )
 
-        ocr_res = st.session_state.sino_page_cache.get(index)
-        _render_page_number_controls(img_path, index, crop_box, ocr_res)
+            ocr_res = st.session_state.sino_page_cache.get(index)
+            _render_page_number_controls(img_path, index, crop_box, ocr_res)
 
-    with col_bounding_box:
-        _render_bbox_list(index)
+        with col_bounding_box:
+            _render_bbox_list(index)
+
+        st.divider()
+        confirm_label = (
+            "✅ Confirm page"
+            if not confirmed_flags.get(index)
+            else "🔄 Re-confirm page"
+        )
+        if st.button(confirm_label, type="primary", use_container_width=True):
+            bbox_states = st.session_state.get(f"sino_bbox_state_{index}", [])
+            raw_num = _get_page_num_str(index, confirmed_pages=confirmed_pages)
+            doc_page = parse_page_number(raw_num) if raw_num else None
+            page_obj = _build_ppocr_page(f"ch/{img_path.name}", bbox_states, doc_page)
+            st.session_state.setdefault("sino_page_numbers", {})[index] = raw_num
+
+            confirmed_flags[index] = True
+            st.session_state.sino_confirmed_flags = confirmed_flags
+            confirmed_pages[index] = page_obj.model_dump()
+            st.session_state.sino_confirmed_pages = confirmed_pages
+
+            try:
+                _sync_sino_staging_file(confirmed_pages, document_name)
+            except Exception as exc:
+                st.error(f"Could not write staging file: {exc}")
+
+            if index + 1 < total:
+                st.session_state.sino_current_index = index + 1
+            st.rerun()
 
     with col_img:
         bbox_states: list[dict] = st.session_state.get(f"sino_bbox_state_{index}", [])
@@ -1091,31 +1180,8 @@ def main() -> None:
         )
 
     # ------------------------------------------------------------------
-    # Bottom: Confirm + Export
+    # Bottom: Export
     # ------------------------------------------------------------------
-    st.divider()
-    confirm_label = (
-        "✅ Confirm page" if not confirmed_flags.get(index) else "🔄 Re-confirm page"
-    )
-    if st.button(confirm_label, type="primary", use_container_width=True):
-        bbox_states = st.session_state.get(f"sino_bbox_state_{index}", [])
-        raw_num = st.session_state.get(f"sino_page_num_{index}", "")
-        doc_page = parse_page_number(str(raw_num)) if raw_num else None
-        page_obj = _build_ppocr_page(f"ch/{img_path.name}", bbox_states, doc_page)
-
-        confirmed_flags[index] = True
-        st.session_state.sino_confirmed_flags = confirmed_flags
-        confirmed_pages[index] = page_obj.model_dump()
-        st.session_state.sino_confirmed_pages = confirmed_pages
-
-        try:
-            _sync_sino_staging_file(confirmed_pages, document_name)
-        except Exception as exc:
-            st.error(f"Could not write staging file: {exc}")
-
-        if index + 1 < total:
-            st.session_state.sino_current_index = index + 1
-        st.rerun()
 
     st.divider()
     st.subheader(f"Export ({n_confirmed}/{total} confirmed)")
@@ -1155,9 +1221,6 @@ def main() -> None:
             )
         except Exception:
             pass
-
-    if st.button("← Back to Preprocess"):
-        st.switch_page("pages/2_preprocess_image.py")
 
 
 if __name__ == "__main__":
