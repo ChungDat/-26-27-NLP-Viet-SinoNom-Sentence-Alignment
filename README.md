@@ -374,7 +374,7 @@ Mỗi trang Quốc ngữ tương ứng một trang Hán Nôm.
 - [x] Ảnh ngang: 338, 386, 430 (OCR lại)
 - [x] Ảnh 465 xếp lại (󰀋傳各聖 trước, 印在寧富堂)
 
-**T1_Sách Truyện Các Thánh (Tháng 2)** (458 trang)
+**- [x] T1_Sách Truyện Các Thánh (Tháng 2)** (458 trang)
 
 - Việt: 7 - 231
 - Hán Nôm: 234 - 456
@@ -386,6 +386,7 @@ Mỗi trang Quốc ngữ tương ứng một trang Hán Nôm.
   - 2 trang trùng: 424, 425
 - [x] Thêm 一 vào 454.jpg (ngày thứ nhất)
 - [x] Ảnh 456.jpg xếp lại (󰀋傳各聖 trước, 印在寧富堂)
+- [x] BỎ TRANG 421.JPG, 422.JPG VÀ RENAME, XỬ LÝ CÁC FILE PHÍA SAU
 
 **T1_Sách Truyện Các Thánh (Tháng 3)** (491 trang)
 
@@ -401,3 +402,5 @@ Mỗi trang Quốc ngữ tương ứng một trang Hán Nôm.
 - [x] Ảnh ngang: 298.jpg, 430.jpg, 483.jpg (OCR lại)
 - [x] Ảnh ngược: 372.jpg
 - Ảnh "nhăn": 390.jpg
+- [x] RENAME TỪ TRANG 93.JPG ĐẾN 102.JPG
+- [x] SỬA LẠI THỨ TỰ 409.JPG VÀ 410.JPG

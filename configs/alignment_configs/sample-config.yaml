@@ -1,0 +1,48 @@
+dataset:
+  name: sample-data
+  input_file: SinoNom-alignment/data/sample-data.csv
+  columns:
+    encoding: utf-8-sig
+    sinonom_column: HanNom
+    quocngu_column: DichAm
+    fallback_column: Fallback
+    id_column: ID
+
+dictionary:
+  translation_dict: SinoNom-alignment/dict/QuocNgu_SinoNom_TongHop3.csv
+  similarity_dict: SinoNom-alignment/dict/SinoNom_Similar_Dic_v2.csv
+  encoding: utf-8-sig
+
+alignment:
+  # Each marker represents one damaged character in HanNom and Fallback.
+  # Markers remain subject to normal mismatch/fallback rules.
+  damaged_tokens:
+    - "[MASK]"
+  costs:
+    match: 0
+    mismatch: 1
+    insertion: 1
+    deletion: 1
+
+output:
+  # Relative to the folder containing align_texts.py; absolute paths also work.
+  directory: outputs
+  # Generates .tsv, .xlsx, and _color.xlsx with the same file stem.
+  filename: sample-data_align.tsv
+  statistics_filename: statistic.json
+  color_mapping:
+    match:
+      hex: "000000"
+    mismatch:
+      hex: "FF0000"
+    ocr_fallback:
+      hex: "008000"
+    similarity:
+      hex: "0000FF"
+
+processing:
+  verbose: true
+  show_progress: true
+
+quick_test: false
+test_limit: 10
