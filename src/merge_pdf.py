@@ -10,6 +10,7 @@ IMAGE_EXTENSIONS: frozenset[str] = frozenset(
     {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
 )
 DEFAULT_SUBFOLDERS: tuple[str, ...] = ("vi", "ch", "extra")
+MISSING_DIR_NAME: str = "missing"
 
 _TRAILING_DOT_INDEX_RE = re.compile(r"\.(\d+)(?:_(\d+))?$")
 _FALLBACK_INDEX_RE = re.compile(r"(\d+)(?:_(\d+))?(?!.*\d)")
@@ -64,9 +65,24 @@ def parse_image_index(filename: str) -> tuple[int | None, int]:
     return page_num, sub_num
 
 
+def discover_missing_subfolders(
+    document_dir: str | Path,
+    missing_dir: str = MISSING_DIR_NAME,
+) -> list[str]:
+    """Return sorted relative paths (e.g. ``missing/vi``) for subfolders inside ``missing/``."""
+    missing_root = Path(document_dir) / missing_dir
+    if not missing_root.is_dir():
+        return []
+    return [
+        f"{missing_dir}/{entry.name}"
+        for entry in sorted(missing_root.iterdir(), key=lambda p: p.name.lower())
+        if entry.is_dir() and not entry.name.startswith(".")
+    ]
+
+
 def collect_unique_images(
     document_dir: str | Path,
-    folders_priority: list[str] | tuple[str, ...] = DEFAULT_SUBFOLDERS,
+    folders_priority: list[str] | tuple[str, ...] | None = None,
     folder_overrides: dict[str, str] | None = None,
 ) -> tuple[list[ImageCandidate], dict[str, list[ImageCandidate]]]:
     """Collect images from selected subfolders, deduplicating by filename.
@@ -74,7 +90,8 @@ def collect_unique_images(
     Args:
         document_dir: Root directory of the document (``<document_name>``).
         folders_priority: Subfolder names in priority order (first wins on
-            filename collisions unless overridden).
+            filename collisions unless overridden). When ``None``, defaults to
+            :data:`DEFAULT_SUBFOLDERS` followed by any subfolders inside ``missing/``.
         folder_overrides: Optional mapping of ``filename -> folder`` to choose
             a specific folder's copy when a filename exists in multiple folders.
 
@@ -86,10 +103,15 @@ def collect_unique_images(
         in priority order.
     """
     doc_path = Path(document_dir)
+    effective_folders: list[str] | tuple[str, ...] = (
+        list(DEFAULT_SUBFOLDERS) + discover_missing_subfolders(doc_path)
+        if folders_priority is None
+        else folders_priority
+    )
     overrides = folder_overrides or {}
     grouped: dict[str, list[ImageCandidate]] = {}
 
-    for folder in folders_priority:
+    for folder in effective_folders:
         subdir = doc_path / folder
         if not subdir.is_dir():
             continue

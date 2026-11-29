@@ -9,6 +9,7 @@ try:
         DEFAULT_SUBFOLDERS,
         ImageCandidate,
         collect_unique_images,
+        discover_missing_subfolders,
         find_non_increasing_indices,
         merge_images_to_pdf,
     )
@@ -17,6 +18,7 @@ except ImportError:
         DEFAULT_SUBFOLDERS,
         ImageCandidate,
         collect_unique_images,
+        discover_missing_subfolders,
         find_non_increasing_indices,
         merge_images_to_pdf,
     )
@@ -28,7 +30,7 @@ def _discover_document_dirs(base_dir: Path = Path(".")) -> list[str]:
     for entry in sorted(base_dir.iterdir(), key=lambda p: p.name.lower()):
         if not entry.is_dir() or entry.name.startswith("."):
             continue
-        if any((entry / sub).is_dir() for sub in DEFAULT_SUBFOLDERS):
+        if any((entry / sub).is_dir() for sub in DEFAULT_SUBFOLDERS) or discover_missing_subfolders(entry):
             found.append(entry.name)
     return found
 
@@ -101,9 +103,10 @@ def main() -> None:
     col_folders, col_priority = st.columns([1, 1])
 
     selected_folders: list[str] = []
+    candidate_folders = list(DEFAULT_SUBFOLDERS) + discover_missing_subfolders(doc_dir)
     with col_folders:
         st.write("Include subfolders:")
-        for folder in DEFAULT_SUBFOLDERS:
+        for folder in candidate_folders:
             exists = (doc_dir / folder).is_dir()
             label = f"`{folder}/`" + ("" if exists else " (not found)")
             if st.checkbox(
@@ -115,7 +118,8 @@ def main() -> None:
                 selected_folders.append(folder)
 
     if not selected_folders:
-        st.warning("Select at least one existing subfolder (`vi`, `ch`, or `extra`).")
+        folders_list = ", ".join(f"`{f}`" for f in DEFAULT_SUBFOLDERS)
+        st.warning(f"Select at least one existing subfolder ({folders_list}).")
         return
 
     with col_priority:

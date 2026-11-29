@@ -9,6 +9,7 @@ from PIL import Image
 
 from src.merge_pdf import (
     collect_unique_images,
+    discover_missing_subfolders,
     find_non_increasing_indices,
     merge_images_to_pdf,
     parse_image_index,
@@ -39,12 +40,18 @@ class TestMergePDF(unittest.TestCase):
             _create_dummy_image(doc_dir / "ch" / "MyDoc.002.jpg")
             _create_dummy_image(doc_dir / "ch" / "MyDoc.003.jpg")
             _create_dummy_image(doc_dir / "extra" / "MyDoc.004.png")
+            _create_dummy_image(doc_dir / "missing" / "MyDoc.999.jpg")
+            _create_dummy_image(doc_dir / "missing" / "vi" / "MyDoc.005.jpg")
+            _create_dummy_image(doc_dir / "missing" / "ch" / "MyDoc.006.jpg")
             # Non-image files should be ignored
             (doc_dir / "vi" / "Label.txt").write_text("ignored", encoding="utf-8")
 
-            unique, collisions = collect_unique_images(
-                doc_dir, folders_priority=("vi", "ch", "extra")
+            self.assertEqual(
+                discover_missing_subfolders(doc_dir),
+                ["missing/ch", "missing/vi"],
             )
+
+            unique, collisions = collect_unique_images(doc_dir)
             self.assertEqual(
                 [(c.filename, c.folder) for c in unique],
                 [
@@ -52,6 +59,8 @@ class TestMergePDF(unittest.TestCase):
                     ("MyDoc.002.jpg", "ch"),
                     ("MyDoc.003.jpg", "vi"),
                     ("MyDoc.004.png", "extra"),
+                    ("MyDoc.005.jpg", "missing/vi"),
+                    ("MyDoc.006.jpg", "missing/ch"),
                 ],
             )
             self.assertIn("MyDoc.003.jpg", collisions)
