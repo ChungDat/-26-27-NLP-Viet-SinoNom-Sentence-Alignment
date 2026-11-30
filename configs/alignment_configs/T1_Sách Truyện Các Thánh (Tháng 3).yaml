@@ -1,0 +1,48 @@
+dataset:
+  name: my-data
+  input_file: Project/T1_Sách Truyện Các Thánh (Tháng 3)/T1_Sách Truyện Các Thánh (Tháng 3)_sentences_1.csv
+  columns:
+    encoding: utf-8-sig
+    sinonom_column: ch_txt
+    quocngu_column: vi_txt
+    fallback_column: Fallback
+    id_column: sentence_id
+
+dictionary:
+  translation_dict: Project/dict/QuocNgu_SinoNom_TongHop3.csv
+  similarity_dict: Project/dict/SinoNom_Similar_Dic_v2.csv
+  encoding: utf-8-sig
+
+alignment:
+  # Each marker represents one damaged character in HanNom and Fallback.
+  # Markers remain subject to normal mismatch/fallback rules.
+  damaged_tokens:
+    - "[MASK]"
+  costs:
+    match: 0
+    mismatch: 1
+    insertion: 1
+    deletion: 1
+
+output:
+  # Relative to the folder containing align_texts.py; absolute paths also work.
+  directory: T1_Sách Truyện Các Thánh (Tháng 3)
+  # Generates .tsv, .xlsx, and _color.xlsx with the same file stem.
+  filename: T1_Sách Truyện Các Thánh (Tháng 3)_align.tsv
+  statistics_filename: statistic.json
+  color_mapping:
+    match:
+      hex: "000000"
+    mismatch:
+      hex: "FF0000"
+    ocr_fallback:
+      hex: "008000"
+    similarity:
+      hex: "FFFF00"
+
+processing:
+  verbose: true
+  show_progress: true
+
+quick_test: false
+test_limit: 10

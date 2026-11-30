@@ -404,3 +404,5 @@ Mỗi trang Quốc ngữ tương ứng một trang Hán Nôm.
 - Ảnh "nhăn": 390.jpg
 - [x] RENAME TỪ TRANG 93.JPG ĐẾN 102.JPG
 - [x] SỬA LẠI THỨ TỰ 409.JPG VÀ 410.JPG
+- Khi dóng hàng, do mất 102.jpg Quốc ngữ bị mất nên 391 dùng kimhannom dịch phiên âm
+- 390.jpg bị nhăn khi scan nên mất câu,
