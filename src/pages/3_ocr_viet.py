@@ -1519,7 +1519,9 @@ def _resolve_export_image_path(
             search_dirs.append(Path(export_dir))
         for d in search_dirs:
             if d.is_dir():
-                candidates = sorted(d.glob(f"{document_name}.{page.pdf_page_number:03d}*"))
+                candidates = sorted(
+                    d.glob(f"{document_name}.{page.pdf_page_number:03d}*")
+                )
                 if candidates:
                     break
 
@@ -2100,14 +2102,7 @@ def main() -> None:
                 key="psm_config",
             )
 
-            language = st.radio(
-                "Language",
-                options=["vi", "ch"],
-                index=0,
-                format_func=lambda x: "Quốc ngữ (vi)" if x == "vi" else "Hán Nôm (ch)",
-                horizontal=True,
-                key="document_language",
-            )
+            language = "vi"
 
         with cfg_col2:
             min_width = int(
@@ -2157,7 +2152,7 @@ def main() -> None:
     # Document and image discovery from disk
     # -----------------------------------------------------------------------
     document_name = st.session_state.get("document_name", "").strip()
-    language = st.session_state.get("document_language", "vi")
+    language = "vi"
 
     destination_dir = Path(document_name) / language if document_name else None
     default_export_dir = str(destination_dir) if destination_dir else "output"
@@ -2324,7 +2319,7 @@ def main() -> None:
                 st.session_state["show_inline_overwrite_warning"] = False
                 st.session_state["overwrite_approved"] = True
                 source_name = st.session_state.get("document_name", "document.pdf")
-                language = st.session_state.get("document_language", "vi")
+                language = "vi"
                 _handle_save_request(
                     output_path=output_path,
                     source_name=source_name,
@@ -2853,7 +2848,7 @@ def main() -> None:
                 first_para_text = page_obj.paragraphs[0].text
                 parsed_doc_page, _ = parse_header_paragraph(
                     first_para_text,
-                    language=st.session_state.get("document_language", "vi"),
+                    language="vi",
                 )
 
             if parsed_doc_page is not None and parsed_doc_page != doc_page:
