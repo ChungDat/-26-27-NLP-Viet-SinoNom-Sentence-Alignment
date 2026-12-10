@@ -149,16 +149,16 @@ uv run python scripts/image_mapping.py <Tên_sách>
 ```
 
 8. Page `Label to CSV` được dùng để dóng hàng thủ công trước khi đưa qua công cụ kiểm tra. Page cho phép chọn trang bắt đầu (câu đầu tiên trong trang này được đánh id là 1 dù có thể là câu không hoàn chỉnh). Quy trình dóng hàng chủ yếu dựa vào số tiếng khi đọc phần Quốc ngữ để thay đổi chiều dài của phần Hán Nôm tương ứng.
-9. Khi hoàn thành dóng hàng, sử dụng script `prepare_and_align.py` để kiểm tra file `.csv` đầu ra
+9. Khi hoàn thành dóng hàng, sử dụng script `scripts/prepare_and_align.py` để kiểm tra file `.csv` đầu ra
 
 ```bash
-uv run python prepare_and_align.py --config "configs/alignment_configs/<Tên_sách>.yaml"
+uv run python scripts/prepare_and_align.py --config "configs/alignment_configs/<Tên_sách>.yaml"
 ```
 
-10. Sau khi có kết quả kiểm tra, sử dụng script `highlight_diff.py` để tạo file kết quả `.xlsx`
+10. Sau khi có kết quả kiểm tra, sử dụng script `scripts/highlight_diff.py` để tạo file kết quả `.xlsx`
 
 ```bash
-uv run python highlight_diff.py --config "configs/alignment_configs/<Tên_sách>.yaml"
+uv run python scripts/highlight_diff.py --config "configs/alignment_configs/<Tên_sách>.yaml"
 ```
 
 Để chạy script upload và OCR Hán Nôm từ kimhannom, chạy
@@ -189,14 +189,11 @@ uv run python scripts/xlsx_to_csv.py <Tên_sách>/<Tên_sách>.xlsx
 ├── configs/                     # cấu hình công cụ kiểm tra dóng hàng
 ├── dict/                        # từ điển của công cụ kiểm tra dóng hàng
 ├── fonts/                       # font Hán Nôm
-├── scripts/                     # script chạy một số quy trình không cần người dùng kiểm tra như lên lịch chạy api, chuyển đổi các kiểu dữ liệu
+├── scripts/                     # script chạy một số quy trình như lên lịch chạy api, chuyển đổi dữ liệu, kiểm tra dóng hàng (`align_texts.py`, `prepare_and_align.py`, `highlight_diff.py`)
 ├── src/                         # mã nguồn luồng hoạt động chính của quy trình
 ├── T1_Sách Truyện Các Thánh (Tháng 1)
 ├── T1_Sách Truyện Các Thánh (Tháng 2)
-├── T1_Sách Truyện Các Thánh (Tháng 3)
-├── align_texts.py               # công cụ kiểm tra dóng hàng
-├── prepare_and_align.py/        # wrapper công cụ để chuẩn hoá đầu vào và chạy `align_texts.py`
-└── highlight_diff.py            # script chuyển đổi dữ liệu dóng hàng thành định dạng cuối .xlsx với 5 cột (`image_id`, `sentence_id`, `ch_txt`, `vi_txt`, `text_diff`)
+└── T1_Sách Truyện Các Thánh (Tháng 3)
 ```
 
 ## 7. Tài liệu tham khảo

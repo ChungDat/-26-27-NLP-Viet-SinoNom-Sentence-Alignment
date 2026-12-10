@@ -18,7 +18,7 @@ sau đó:
      Trong đó img_id = sentence_id (bỏ số thứ tự) + ".jpg".
 
 Usage:
-    .venv/bin/python3 highlight_diff.py --config configs/alignment_configs/<tên>.yaml
+    .venv/bin/python3 scripts/highlight_diff.py --config configs/alignment_configs/<tên>.yaml
 
 Output (cùng thư mục với _align_punctuation.xlsx):
     <tên-tài-liệu>.xlsx
@@ -564,7 +564,7 @@ def main():
     with open(config_path, encoding="utf-8") as f:
         config = yaml.safe_load(f)
 
-    script_dir = Path(__file__).parent
+    project_root = Path(__file__).resolve().parent.parent
     columns_cfg = config["dataset"].get("columns", {})
     ch_col = columns_cfg.get("sinonom_column", "ch_txt")
     vi_col = columns_cfg.get("quocngu_column", "vi_txt")
@@ -574,7 +574,7 @@ def main():
     out_dir_raw = output_cfg.get("directory", ".")
     out_dir = Path(out_dir_raw).expanduser()
     if not out_dir.is_absolute():
-        out_dir = script_dir / out_dir
+        out_dir = project_root / out_dir
 
     out_filename = output_cfg.get("filename", "align.tsv")
     out_stem = Path(out_filename).stem

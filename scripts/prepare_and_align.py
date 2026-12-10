@@ -12,11 +12,11 @@ Pipeline:
 
 Usage:
     # Dùng venv của project (khuyến nghị)
-    .venv/bin/python3 prepare_and_align.py --config configs/alignment_configs/<tên>.yaml
+    .venv/bin/python3 scripts/prepare_and_align.py --config configs/alignment_configs/<tên>.yaml
 
     # Ví dụ:
-    .venv/bin/python3 prepare_and_align.py --config "configs/alignment_configs/T1_Sách Truyện Các Thánh (Tháng 1).yaml"
-    .venv/bin/python3 prepare_and_align.py --config "configs/alignment_configs/T1_Sách Truyện Các Thánh (Tháng 3).yaml"
+    .venv/bin/python3 scripts/prepare_and_align.py --config "configs/alignment_configs/T1_Sách Truyện Các Thánh (Tháng 1).yaml"
+    .venv/bin/python3 scripts/prepare_and_align.py --config "configs/alignment_configs/T1_Sách Truyện Các Thánh (Tháng 3).yaml"
 
 Output (cùng thư mục với _sentences.csv):
     <tài-liệu>_align.tsv          — kết quả align (không có dấu câu)
@@ -183,7 +183,7 @@ def build_nopunct_csv(
 
 def run_alignment(config_path: Path):
     """Call align_texts.py as a subprocess."""
-    align_script = Path(__file__).parent / "align_texts.py"
+    align_script = Path(__file__).resolve().parent / "align_texts.py"
     if not align_script.exists():
         raise FileNotFoundError(f"align_texts.py not found at {align_script}")
 
@@ -407,20 +407,15 @@ def main():
     with open(config_path, encoding="utf-8") as f:
         config = yaml.safe_load(f)
 
-    # Resolve paths from config
-    # align_texts.py resolves input relative to its own parent's parent
-    align_script_dir = Path(__file__).parent  # …/Project/src  or …/Project
-    base_dir = align_script_dir.parent  # one level up
+    # Resolve paths from config relative to project root
+    project_root = Path(__file__).resolve().parent.parent
 
-    # Try both: script lives at Project/ or Project/src/
-    input_rel = config["dataset"]["input_file"]  # e.g. "Project/T1_.../file.csv"
-    input_csv = (base_dir / input_rel).resolve()
+    input_rel = config["dataset"]["input_file"]  # e.g. "T1_.../file.csv"
+    input_path = Path(input_rel).expanduser()
+    input_csv = input_path if input_path.is_absolute() else (project_root / input_path).resolve()
     if not input_csv.exists():
-        # Maybe align_texts.py is at the same level as the data
-        input_csv = (align_script_dir / input_rel).resolve()
-    if not input_csv.exists():
-        # Last resort: try relative to cwd
-        input_csv = Path(input_rel).resolve()
+        # Fallback: try relative to cwd
+        input_csv = input_path.resolve()
     if not input_csv.exists():
         print(f"Error: Input CSV not found: {input_rel}")
         return 1
@@ -435,7 +430,7 @@ def main():
     out_dir_raw = output_cfg.get("directory", str(input_csv.parent))
     out_dir = Path(out_dir_raw).expanduser()
     if not out_dir.is_absolute():
-        out_dir = align_script_dir / out_dir
+        out_dir = project_root / out_dir
 
     out_filename = output_cfg.get("filename", input_csv.stem + "_align.tsv")
     out_stem = Path(out_filename).stem  # e.g. "T1_..._align"

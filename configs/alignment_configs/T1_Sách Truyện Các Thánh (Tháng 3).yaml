@@ -1,6 +1,6 @@
 dataset:
   name: my-data
-  input_file: Project/T1_Sách Truyện Các Thánh (Tháng 3)/T1_Sách Truyện Các Thánh (Tháng 3)_sentences.csv
+  input_file: T1_Sách Truyện Các Thánh (Tháng 3)/T1_Sách Truyện Các Thánh (Tháng 3)_sentences.csv
   columns:
     encoding: utf-8-sig
     sinonom_column: ch_txt
@@ -9,8 +9,8 @@ dataset:
     id_column: sentence_id
 
 dictionary:
-  translation_dict: Project/dict/QuocNgu_SinoNom_TongHop3.csv
-  similarity_dict: Project/dict/SinoNom_Similar_Dic_v2.csv
+  translation_dict: dict/QuocNgu_SinoNom_TongHop3.csv
+  similarity_dict: dict/SinoNom_Similar_Dic_v2.csv
   encoding: utf-8-sig
 
 alignment:
@@ -25,7 +25,7 @@ alignment:
     deletion: 1
 
 output:
-  # Relative to the folder containing align_texts.py; absolute paths also work.
+  # Relative to the project root; absolute paths also work.
   directory: T1_Sách Truyện Các Thánh (Tháng 3)
   # Generates .tsv, .xlsx, and _color.xlsx with the same file stem.
   filename: T1_Sách Truyện Các Thánh (Tháng 3)_align.tsv

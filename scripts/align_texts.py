@@ -7,7 +7,7 @@ Levenshtein distance with dictionary-based compatibility checking, and outputs
 plain TSV and Excel files, a separate colorized Excel file, and JSON statistics.
 
 Usage:
-    python align_texts.py configs/alignment_configs/sample-config.yaml
+    python scripts/align_texts.py configs/alignment_configs/sample-config.yaml
 
 Input CSV format:
     HanNom,DichAm
@@ -29,6 +29,14 @@ import numpy as np
 import argparse
 import yaml
 from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+
+def resolve_project_path(path_value) -> Path:
+    """Resolve a configured path relative to the project root unless absolute."""
+    path = Path(path_value).expanduser()
+    return path if path.is_absolute() else PROJECT_ROOT / path
 import ast
 import re
 import json
@@ -318,7 +326,7 @@ def build_output_dataframe(alignments, config):
     """Keep only requested columns present in the original CSV, in output order."""
     dataset = config["dataset"]
     columns = dataset.get("columns", {})
-    source = Path(__file__).parent.parent / dataset["input_file"]
+    source = resolve_project_path(dataset["input_file"])
     id_column = columns.get("id_column", "ID")
     original = pd.read_csv(
         source, encoding=columns.get("encoding", "utf-8-sig"),
@@ -453,13 +461,10 @@ def create_statistics(alignments, output_path, config, input_rows, considered_ro
 
 
 def resolve_output_paths(config):
-    """Resolve output directory relative to the script, and validate file names."""
+    """Resolve output directory relative to the project root, and validate file names."""
     output = config["output"]
-    project_dir = Path(__file__).resolve().parent
-    input_path = project_dir.parent / config["dataset"]["input_file"]
-    directory = Path(output.get("directory", str(input_path.parent))).expanduser()
-    if not directory.is_absolute():
-        directory = project_dir / directory
+    input_path = resolve_project_path(config["dataset"]["input_file"])
+    directory = resolve_project_path(output.get("directory", str(input_path.parent)))
     filename = output.get("filename", input_path.stem + output.get("suffix", "_align") + ".tsv")
     statistics_filename = output.get("statistics_filename", "statistic.json")
     for key, value in (("filename", filename), ("statistics_filename", statistics_filename)):
@@ -488,9 +493,8 @@ def process_alignment(config):
     processing_config = config.get("processing", {})
 
     # Resolve paths
-    base_dir = Path(__file__).parent.parent
-    input_csv = base_dir / dataset_config["input_file"]
-    dict_path = base_dir / dict_config["translation_dict"]
+    input_csv = resolve_project_path(dataset_config["input_file"])
+    dict_path = resolve_project_path(dict_config["translation_dict"])
     tsv_output_path, excel_output_path, color_output_path, statistics_path = resolve_output_paths(config)
 
     # Load input data with configured encoding
@@ -547,7 +551,7 @@ def process_alignment(config):
     # Load similarity dictionary if configured
     similar_dict = None
     if "similarity_dict" in dict_config:
-        similarity_path = base_dir / dict_config["similarity_dict"]
+        similarity_path = resolve_project_path(dict_config["similarity_dict"])
         if similarity_path.exists():
             if processing_config.get("verbose", True):
                 print(f"Loading similarity dictionary: {similarity_path}")
@@ -703,9 +707,8 @@ def main():
         print(f"Loaded configuration: {config['dataset']['name']}")
 
         # Validate required paths exist
-        base_dir = Path(__file__).parent.parent
-        input_path = base_dir / config["dataset"]["input_file"]
-        dict_path = base_dir / config["dictionary"]["translation_dict"]
+        input_path = resolve_project_path(config["dataset"]["input_file"])
+        dict_path = resolve_project_path(config["dictionary"]["translation_dict"])
 
         if not input_path.exists():
             print(f"Error: Input file not found: {input_path}")

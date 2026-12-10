@@ -48,9 +48,9 @@ nohup uv run python scripts/kim_api/scheduler.py --input-dir T1_Sách Truyện C
 11. Chạy
 
 ```bash
-uv run python prepare_and_align.py --config "configs/alignment_configs/T1_Sách Truyện Các Thánh (Tháng 1).yaml"
-uv run python prepare_and_align.py --config "configs/alignment_configs/T1_Sách Truyện Các Thánh (Tháng 2).yaml"
-uv run python prepare_and_align.py --config "configs/alignment_configs/T1_Sách Truyện Các Thánh (Tháng 3).yaml"
+uv run python scripts/prepare_and_align.py --config "configs/alignment_configs/T1_Sách Truyện Các Thánh (Tháng 1).yaml"
+uv run python scripts/prepare_and_align.py --config "configs/alignment_configs/T1_Sách Truyện Các Thánh (Tháng 2).yaml"
+uv run python scripts/prepare_and_align.py --config "configs/alignment_configs/T1_Sách Truyện Các Thánh (Tháng 3).yaml"
 ```
 
 để có kết quả kiểm tra
@@ -58,9 +58,9 @@ uv run python prepare_and_align.py --config "configs/alignment_configs/T1_Sách 
 12. Chạy
 
 ```bash
-uv run python highlight_diff.py --config "configs/alignment_configs/T1_Sách Truyện Các Thánh (Tháng 1).yaml"
-uv run python highlight_diff.py --config "configs/alignment_configs/T1_Sách Truyện Các Thánh (Tháng 2).yaml"
-uv run python highlight_diff.py --config "configs/alignment_configs/T1_Sách Truyện Các Thánh (Tháng 3).yaml"
+uv run python scripts/highlight_diff.py --config "configs/alignment_configs/T1_Sách Truyện Các Thánh (Tháng 1).yaml"
+uv run python scripts/highlight_diff.py --config "configs/alignment_configs/T1_Sách Truyện Các Thánh (Tháng 2).yaml"
+uv run python scripts/highlight_diff.py --config "configs/alignment_configs/T1_Sách Truyện Các Thánh (Tháng 3).yaml"
 ```
 
 để có kết quả `.xlsx`.
