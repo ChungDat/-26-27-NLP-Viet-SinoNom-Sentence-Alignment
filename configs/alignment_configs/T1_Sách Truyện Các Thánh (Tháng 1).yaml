@@ -1,6 +1,6 @@
 dataset:
   name: my-data
-  input_file: Project/T1_Sách Truyện Các Thánh (Tháng 1)/T1_Sách Truyện Các Thánh (Tháng 1)_sentences_1.csv
+  input_file: Project/T1_Sách Truyện Các Thánh (Tháng 1)/T1_Sách Truyện Các Thánh (Tháng 1)_sentences.csv
   columns:
     encoding: utf-8-sig
     sinonom_column: ch_txt

@@ -3,7 +3,7 @@
 prepare_and_align.py
 
 Pipeline:
-  1. Strip punctuation from vi_txt column of <tài-liệu>_sentences_1.csv
+  1. Strip punctuation from vi_txt column of <tài-liệu>_sentences.csv
      and save punctuation positions to a JSON map.
   2. Run align_texts.py with the given YAML config (pointing to the
      de-punctuated CSV) to produce <tài-liệu>_align.tsv and _align.xlsx.
@@ -18,12 +18,12 @@ Usage:
     .venv/bin/python3 prepare_and_align.py --config "configs/alignment_configs/T1_Sách Truyện Các Thánh (Tháng 1).yaml"
     .venv/bin/python3 prepare_and_align.py --config "configs/alignment_configs/T1_Sách Truyện Các Thánh (Tháng 3).yaml"
 
-Output (cùng thư mục với _sentences_1.csv):
+Output (cùng thư mục với _sentences.csv):
     <tài-liệu>_align.tsv          — kết quả align (không có dấu câu)
     <tài-liệu>_align.xlsx         — kết quả align (không có dấu câu)
     <tài-liệu>_align_color.xlsx   — kết quả align có màu
     <tài-liệu>_align_punctuation.xlsx — kết quả align ĐÃ khôi phục dấu câu
-    <tài-liệu>_sentences_1_punct_map.json — bản đồ vị trí dấu câu (debug)
+    <tài-liệu>_sentences_punct_map.json — bản đồ vị trí dấu câu (debug)
 
 The YAML config is used as-is; this script temporarily replaces the
 input CSV with a punctuation-free copy, then restores the original.
@@ -46,7 +46,7 @@ import yaml
 # Order matters: "..." must be matched before "."
 # ---------------------------------------------------------------------------
 PUNCT_RE = re.compile(
-    r"\.\.\."        # ellipsis (three dots)
+    r"\.\.\."  # ellipsis (three dots)
     r'|[.,;:!?()\[\]"\'\u201c\u201d\u2018\u2019\u2014\u2013\u2012\u2015\u2010-]'  # common punctuation
 )
 
@@ -54,6 +54,7 @@ PUNCT_RE = re.compile(
 # ---------------------------------------------------------------------------
 # Step 1 – strip punctuation & build position map
 # ---------------------------------------------------------------------------
+
 
 def _attach_punct_to_token(token: str):
     """
@@ -81,7 +82,7 @@ def _attach_punct_to_token(token: str):
         found = None
         for length in [3, 2, 1]:
             if end - length >= pos:
-                sub = token[end - length:end]
+                sub = token[end - length : end]
                 if PUNCT_RE.fullmatch(sub):
                     found = sub
                     end -= length
@@ -118,12 +119,14 @@ def strip_punctuation(text: str):
         tok_idx = len(clean_tokens)
 
         for order, p in enumerate(prefix_puncts):
-            punct_map.append({
-                "token_idx": tok_idx,
-                "punct": p,
-                "position": "prefix",
-                "order": order,
-            })
+            punct_map.append(
+                {
+                    "token_idx": tok_idx,
+                    "punct": p,
+                    "position": "prefix",
+                    "order": order,
+                }
+            )
 
         if clean:  # skip entirely-punctuation tokens
             clean_tokens.append(clean)
@@ -131,26 +134,31 @@ def strip_punctuation(text: str):
         # suffix puncts belong to the last added clean token
         actual_idx = len(clean_tokens) - 1 if clean_tokens else 0
         for order, p in enumerate(suffix_puncts):
-            punct_map.append({
-                "token_idx": actual_idx,
-                "punct": p,
-                "position": "suffix",
-                "order": order,
-            })
+            punct_map.append(
+                {
+                    "token_idx": actual_idx,
+                    "punct": p,
+                    "position": "suffix",
+                    "order": order,
+                }
+            )
 
     return " ".join(clean_tokens), punct_map
 
 
-def build_nopunct_csv(original_csv: Path, nopunct_csv: Path, vi_col: str, encoding: str):
+def build_nopunct_csv(
+    original_csv: Path, nopunct_csv: Path, vi_col: str, encoding: str
+):
     """
     Read original CSV, strip punctuation from vi_col, write cleaned CSV,
     and return a dict mapping sentence_id → punct_map.
     """
     global_map = {}
 
-    with open(original_csv, encoding=encoding, newline="") as fin, \
-         open(nopunct_csv, "w", encoding=encoding, newline="") as fout:
-
+    with (
+        open(original_csv, encoding=encoding, newline="") as fin,
+        open(nopunct_csv, "w", encoding=encoding, newline="") as fout,
+    ):
         reader = csv.DictReader(fin)
         fieldnames = reader.fieldnames
         writer = csv.DictWriter(fout, fieldnames=fieldnames)
@@ -172,6 +180,7 @@ def build_nopunct_csv(original_csv: Path, nopunct_csv: Path, vi_col: str, encodi
 # Step 2 – run align_texts.py
 # ---------------------------------------------------------------------------
 
+
 def run_alignment(config_path: Path):
     """Call align_texts.py as a subprocess."""
     align_script = Path(__file__).parent / "align_texts.py"
@@ -189,12 +198,16 @@ def run_alignment(config_path: Path):
 # Step 3 – restore punctuation into _align_color.xlsx → _align_punctuation.xlsx
 # ---------------------------------------------------------------------------
 
+
 def _build_punct_index(punct_map: list):
     """Return (prefixes, suffixes) dicts: real_token_idx → list[str]."""
     from collections import defaultdict
+
     prefixes: dict = defaultdict(list)
     suffixes: dict = defaultdict(list)
-    for entry in sorted(punct_map, key=lambda e: (e["token_idx"], e["position"], e["order"])):
+    for entry in sorted(
+        punct_map, key=lambda e: (e["token_idx"], e["position"], e["order"])
+    ):
         if entry["position"] == "prefix":
             prefixes[entry["token_idx"]].append(entry["punct"])
         else:
@@ -220,12 +233,15 @@ def _restore_row_vi(aligned_vi: str, punct_map: list) -> str:
 
     # Build mapping: real_token_idx → (prefix_puncts, suffix_puncts)
     from collections import defaultdict
-    prefixes = defaultdict(list)   # real_idx → [punct, ...]
-    suffixes = defaultdict(list)   # real_idx → [punct, ...]
 
-    for entry in sorted(punct_map, key=lambda e: (e["token_idx"], e["position"], e["order"])):
+    prefixes = defaultdict(list)  # real_idx → [punct, ...]
+    suffixes = defaultdict(list)  # real_idx → [punct, ...]
+
+    for entry in sorted(
+        punct_map, key=lambda e: (e["token_idx"], e["position"], e["order"])
+    ):
         idx = entry["token_idx"]
-        p   = entry["punct"]
+        p = entry["punct"]
         if entry["position"] == "prefix":
             prefixes[idx].append(p)
         else:
@@ -238,8 +254,8 @@ def _restore_row_vi(aligned_vi: str, punct_map: list) -> str:
         if tok == "_":
             result_tokens.append(tok)
             continue
-        pre  = "".join(prefixes.get(real_idx, []))
-        suf  = "".join(suffixes.get(real_idx, []))
+        pre = "".join(prefixes.get(real_idx, []))
+        suf = "".join(suffixes.get(real_idx, []))
         result_tokens.append(pre + tok + suf)
         real_idx += 1
 
@@ -286,9 +302,9 @@ def _restore_rich_text(cell_value, punct_map: list):
             result_blocks.append(blk)
             continue
 
-        raw     = blk.text                   # e.g. "biên" or "biên " or "_ "
-        inner   = raw.strip()                # token without surrounding space
-        trailing = raw[len(raw.rstrip()):]   # "" or " "
+        raw = blk.text  # e.g. "biên" or "biên " or "_ "
+        inner = raw.strip()  # token without surrounding space
+        trailing = raw[len(raw.rstrip()) :]  # "" or " "
 
         if inner == "_":
             result_blocks.append(blk)
@@ -320,7 +336,7 @@ def _restore_rich_text(cell_value, punct_map: list):
 
 
 def restore_punctuation_xlsx(
-    align_color_xlsx: Path,   # source: _align_color.xlsx (has rich-text colors)
+    align_color_xlsx: Path,  # source: _align_color.xlsx (has rich-text colors)
     output_xlsx: Path,
     punct_global_map: dict,
     vi_col: str,
@@ -370,13 +386,15 @@ def restore_punctuation_xlsx(
 # Main
 # ---------------------------------------------------------------------------
 
+
 def main():
     parser = argparse.ArgumentParser(
         description="Strip punctuation → align → restore punctuation pipeline"
     )
     parser.add_argument(
-        "--config", required=True,
-        help="Path to alignment config YAML (e.g. configs/alignment_configs/T1_...yaml)"
+        "--config",
+        required=True,
+        help="Path to alignment config YAML (e.g. configs/alignment_configs/T1_...yaml)",
     )
     args = parser.parse_args()
 
@@ -391,11 +409,11 @@ def main():
 
     # Resolve paths from config
     # align_texts.py resolves input relative to its own parent's parent
-    align_script_dir = Path(__file__).parent          # …/Project/src  or …/Project
-    base_dir = align_script_dir.parent                 # one level up
+    align_script_dir = Path(__file__).parent  # …/Project/src  or …/Project
+    base_dir = align_script_dir.parent  # one level up
 
     # Try both: script lives at Project/ or Project/src/
-    input_rel = config["dataset"]["input_file"]        # e.g. "Project/T1_.../file.csv"
+    input_rel = config["dataset"]["input_file"]  # e.g. "Project/T1_.../file.csv"
     input_csv = (base_dir / input_rel).resolve()
     if not input_csv.exists():
         # Maybe align_texts.py is at the same level as the data
@@ -408,22 +426,22 @@ def main():
         return 1
 
     columns_config = config["dataset"].get("columns", {})
-    vi_col     = columns_config.get("quocngu_column", "vi_txt")
-    id_col     = columns_config.get("id_column", "sentence_id")
-    encoding   = columns_config.get("encoding", "utf-8-sig")
+    vi_col = columns_config.get("quocngu_column", "vi_txt")
+    id_col = columns_config.get("id_column", "sentence_id")
+    encoding = columns_config.get("encoding", "utf-8-sig")
 
     # Determine output xlsx path from config (mirrors align_texts.py logic)
-    output_cfg   = config["output"]
-    out_dir_raw  = output_cfg.get("directory", str(input_csv.parent))
-    out_dir      = Path(out_dir_raw).expanduser()
+    output_cfg = config["output"]
+    out_dir_raw = output_cfg.get("directory", str(input_csv.parent))
+    out_dir = Path(out_dir_raw).expanduser()
     if not out_dir.is_absolute():
         out_dir = align_script_dir / out_dir
 
     out_filename = output_cfg.get("filename", input_csv.stem + "_align.tsv")
-    out_stem     = Path(out_filename).stem            # e.g. "T1_..._align"
-    align_xlsx       = out_dir / (out_stem + ".xlsx")
+    out_stem = Path(out_filename).stem  # e.g. "T1_..._align"
+    align_xlsx = out_dir / (out_stem + ".xlsx")
     align_color_xlsx = out_dir / (out_stem + "_color.xlsx")
-    punct_xlsx   = out_dir / (out_stem + "_punctuation.xlsx")
+    punct_xlsx = out_dir / (out_stem + "_punctuation.xlsx")
 
     # ------------------------------------------------------------------
     # Step 1 – strip punctuation
@@ -441,10 +459,11 @@ def main():
     print(f"[prepare_and_align] Original CSV backed up to: {backup_csv}")
 
     # Save punct map alongside the CSV for reference / debugging
-    punct_map_path = input_csv.with_name(input_csv.stem.replace("_nopunct", "") + "_punct_map.json")
+    punct_map_path = input_csv.with_name(
+        input_csv.stem.replace("_nopunct", "") + "_punct_map.json"
+    )
     punct_map_path.write_text(
-        json.dumps(punct_global_map, ensure_ascii=False, indent=2),
-        encoding="utf-8"
+        json.dumps(punct_global_map, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     print(f"[prepare_and_align] Punctuation map saved to: {punct_map_path}")
 
@@ -464,11 +483,17 @@ def main():
     # Step 3 – restore punctuation
     # ------------------------------------------------------------------
     if not align_color_xlsx.exists():
-        print(f"Error: Expected colorized alignment output not found: {align_color_xlsx}")
+        print(
+            f"Error: Expected colorized alignment output not found: {align_color_xlsx}"
+        )
         return 1
 
-    print(f"[prepare_and_align] Restoring punctuation (with colors) from: {align_color_xlsx}")
-    restore_punctuation_xlsx(align_color_xlsx, punct_xlsx, punct_global_map, vi_col, id_col)
+    print(
+        f"[prepare_and_align] Restoring punctuation (with colors) from: {align_color_xlsx}"
+    )
+    restore_punctuation_xlsx(
+        align_color_xlsx, punct_xlsx, punct_global_map, vi_col, id_col
+    )
 
     print("\n[prepare_and_align] Done.")
     print(f"  Aligned (no punct)   : {align_xlsx}")

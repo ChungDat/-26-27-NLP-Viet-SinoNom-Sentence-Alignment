@@ -15,7 +15,7 @@ sau đó:
        - Nếu underscore có màu đỏ nhưng vế đó không có ký tự có màu tương ứng (dư/thiếu từ) → vế đó ghi pos=[], sub_text="".
   3. Tạo cột text_diff dạng JSON theo đúng quy ước vị trí (Unicode code point, NFC, khoảng nửa mở [start, end)).
   4. Xuất file mới <tên-tài-liệu>.xlsx gồm 5 cột: img_id, sentence_id, ch_txt, vi_txt, text_diff.
-     Trong đó img_id = sentence_id + ".jpg".
+     Trong đó img_id = sentence_id (bỏ số thứ tự) + ".jpg".
 
 Usage:
     .venv/bin/python3 highlight_diff.py --config configs/alignment_configs/<tên>.yaml
@@ -46,16 +46,22 @@ ARGB_YELLOW = "FFFFFF00"
 
 # Các màu được coi là "mismatch" → tô vàng
 MISMATCH_COLORS = {
-    "FF0000", "D32F2F",
-    "FFFF0000", "FFD32F2F",
+    "FF0000",
+    "D32F2F",
+    "FFFF0000",
+    "FFD32F2F",
 }
 
 # Các màu được coi là "đã match" (similarity / ocr_fallback) → tô lại thành đen
 RECOLOR_TO_BLACK_COLORS = {
-    "FFFF00", "D99A00",
-    "008000", "0000FF",
-    "FFFFFF00", "FFD99A00",
-    "FF008000", "FF0000FF",
+    "FFFF00",
+    "D99A00",
+    "008000",
+    "0000FF",
+    "FFFFFF00",
+    "FFD99A00",
+    "FF008000",
+    "FF0000FF",
 }
 
 MASK_TOKEN = "[MASK]"
@@ -69,6 +75,7 @@ YELLOW_FONT = InlineFont(color=ARGB_YELLOW)
 # ---------------------------------------------------------------------------
 # Tiện ích màu & ký tự
 # ---------------------------------------------------------------------------
+
 
 def _normalize_color(color_obj) -> str | None:
     """Chuẩn hóa màu về chuỗi hex uppercase (6 hoặc 8 ký tự)."""
@@ -109,55 +116,16 @@ def _is_black(color: str | None) -> bool:
 def _is_pure_punct(text: str) -> bool:
     """Kiểm tra chuỗi có phải thuần dấu câu / khoảng trắng không."""
     return bool(text) and all(
-        unicodedata.category(c) in ("Po", "Ps", "Pe", "Pi", "Pf", "Pd", "Cc", "Zs", "Zl", "Zp")
+        unicodedata.category(c)
+        in ("Po", "Ps", "Pe", "Pi", "Pf", "Pd", "Cc", "Zs", "Zl", "Zp")
         for c in text
     )
-
-
-def _is_variation_selector(ch: str) -> bool:
-    """Kiểm tra ký tự chọn dạng (U+FE00–U+FE0F, U+E0100–U+E01EF)."""
-    cp = ord(ch)
-    return (0xFE00 <= cp <= 0xFE0F) or (0xE0100 <= cp <= 0xE01EF)
-
-
-def _is_missing_unicode_or_error(ch: str) -> bool:
-    """
-    Kiểm tra ký tự thuộc vùng dùng riêng (PUA / Co), chưa gán (Cn), surrogate (Cs),
-    ký tự lỗi U+FFFD, hoặc ký tự thay thế 〓 (U+3013).
-    """
-    cp = ord(ch)
-    if cp in (0xFFFD, 0x3013):
-        return True
-    if (0xE000 <= cp <= 0xF8FF) or (0xF0000 <= cp <= 0xFFFFD) or (0x100000 <= cp <= 0x10FFFD):
-        return True
-    return unicodedata.category(ch) in ("Co", "Cn", "Cs")
-
-
-def _clean_ch_token(tok: str) -> tuple[str, bool]:
-    """
-    Làm sạch token ch_txt:
-      - Xóa variation selector.
-      - Thay ký tự không có Unicode / PUA / lỗi bằng 〓 (U+3013).
-    Trả về (cleaned_text, has_placeholder).
-    """
-    if tok == MASK_TOKEN:
-        return tok, False
-    out = []
-    has_placeholder = False
-    for ch in tok:
-        if _is_variation_selector(ch):
-            continue
-        if _is_missing_unicode_or_error(ch):
-            out.append(PLACEHOLDER_CHAR)
-            has_placeholder = True
-        else:
-            out.append(ch)
-    return "".join(out), has_placeholder
 
 
 # ---------------------------------------------------------------------------
 # Parse CellRichText thành danh sách alignment tokens & blocks
 # ---------------------------------------------------------------------------
+
 
 def _extract_blocks(cell_value) -> list[tuple[str, str | None]]:
     """
@@ -205,6 +173,7 @@ def parse_alignment_tokens(cell_value) -> list[tuple[str, str | None]]:
 # Rebuild CellRichText (bỏ underscore) & đồng thời tính vị trí NFC của từng token
 # ---------------------------------------------------------------------------
 
+
 def _trim_rich_blocks(blocks: list[TextBlock]) -> list[TextBlock]:
     """Loại bỏ khoảng trắng thừa ở đầu và cuối danh sách TextBlock."""
     res = list(blocks)
@@ -226,7 +195,7 @@ def rebuild_cell_and_positions(
     is_ch: bool,
 ) -> tuple[CellRichText | str, str, dict[int, tuple[int, int]]]:
     """
-    Tạo CellRichText mới (đã loại bỏ underscore '_', thay ký tự lỗi/PUA bằng 〓 nếu is_ch=True)
+    Tạo CellRichText mới (đã loại bỏ underscore '_')
     và tính vị trí chính xác [start, end) của từng alignment token trên chuỗi NFC cuối cùng.
 
     Returns:
@@ -237,15 +206,15 @@ def rebuild_cell_and_positions(
 
     if isinstance(cell_value, str):
         tokens = [t for t in cell_value.split() if t and t != "_"]
-        if is_ch:
-            tokens = [_clean_ch_token(t)[0] for t in tokens]
         plain = unicodedata.normalize("NFC", ("" if is_ch else " ").join(tokens))
         return plain, plain, {}
 
     raw_blocks = _extract_blocks(cell_value)
 
     # Bước 1: Lọc và gán màu mới cho từng block, loại bỏ '_'
-    out_blocks: list[tuple[InlineFont, str, int | None]] = []  # (font, text, align_idx_or_None)
+    out_blocks: list[
+        tuple[InlineFont, str, int | None]
+    ] = []  # (font, text, align_idx_or_None)
     align_idx = 0
 
     for text, orig_color in raw_blocks:
@@ -270,9 +239,7 @@ def rebuild_cell_and_positions(
         leading = text[: len(text) - len(text.lstrip())]
         trailing = text[len(text.rstrip()) :]
 
-        token_text = _clean_ch_token(stripped)[0] if is_ch else stripped
-        if not token_text:
-            continue
+        token_text = stripped
 
         if token_text == MASK_TOKEN:
             # [MASK] luôn giữ màu đen, không đưa vào text_diff
@@ -334,6 +301,7 @@ def rebuild_cell_and_positions(
 # Xây dựng text_diff
 # ---------------------------------------------------------------------------
 
+
 def build_text_diff(
     ch_tokens: list[tuple[str, str | None]],
     vi_tokens: list[tuple[str, str | None]],
@@ -385,8 +353,7 @@ def build_text_diff(
             s, e = vi_pos_map[vi_i]
             # Gộp nếu liền kề hoặc chỉ cách nhau bởi khoảng trắng
             if vi_pos_ranges and (
-                vi_pos_ranges[-1][1] == s
-                or vi_plain[vi_pos_ranges[-1][1] : s] == " "
+                vi_pos_ranges[-1][1] == s or vi_plain[vi_pos_ranges[-1][1] : s] == " "
             ):
                 vi_pos_ranges[-1][1] = e
             else:
@@ -398,13 +365,15 @@ def build_text_diff(
         if not nom_pos_ranges and not vi_pos_ranges:
             continue
 
-        result.append({
-            "nom_pos": nom_pos_ranges,
-            "nom_sub_text": nom_sub,
-            "vi_pos": vi_pos_ranges,
-            "vi_sub_text": vi_sub,
-            "type": grp["type"],
-        })
+        result.append(
+            {
+                "nom_pos": nom_pos_ranges,
+                "nom_sub_text": nom_sub,
+                "vi_pos": vi_pos_ranges,
+                "vi_sub_text": vi_sub,
+                "type": grp["type"],
+            }
+        )
 
     return result
 
@@ -412,6 +381,7 @@ def build_text_diff(
 # ---------------------------------------------------------------------------
 # Xử lý từng row
 # ---------------------------------------------------------------------------
+
 
 def process_row(ch_cell_value, vi_cell_value):
     """
@@ -434,9 +404,11 @@ def process_row(ch_cell_value, vi_cell_value):
         if ch_tok == MASK_TOKEN or vi_tok == MASK_TOKEN:
             continue
 
-        has_placeholder = False
-        if ch_tok is not None and ch_tok != "_":
-            _, has_placeholder = _clean_ch_token(ch_tok)
+        has_placeholder = (
+            ch_tok is not None
+            and ch_tok != "_"
+            and PLACEHOLDER_CHAR in ch_tok
+        )
 
         if has_placeholder:
             pos_types[i] = "error"
@@ -468,6 +440,7 @@ def process_row(ch_cell_value, vi_cell_value):
 # Main processing
 # ---------------------------------------------------------------------------
 
+
 def process_highlight(
     input_xlsx: Path,
     output_xlsx: Path,
@@ -486,8 +459,7 @@ def process_highlight(
         val = cell.value
         if isinstance(val, CellRichText):
             val = "".join(
-                blk.text if isinstance(blk, TextBlock) else str(blk)
-                for blk in val
+                blk.text if isinstance(blk, TextBlock) else str(blk) for blk in val
             ).strip()
         elif val is not None:
             val = str(val).strip()
@@ -496,7 +468,9 @@ def process_highlight(
 
     for col_name in (ch_col, vi_col, id_col):
         if col_name not in header:
-            raise KeyError(f"Column '{col_name}' not found. Available: {list(header.keys())}")
+            raise KeyError(
+                f"Column '{col_name}' not found. Available: {list(header.keys())}"
+            )
 
     ch_col_idx = header[ch_col]
     vi_col_idx = header[vi_col]
@@ -523,8 +497,7 @@ def process_highlight(
         sid_val = row[id_col_idx - 1].value
         if isinstance(sid_val, CellRichText):
             sid = "".join(
-                blk.text if isinstance(blk, TextBlock) else str(blk)
-                for blk in sid_val
+                blk.text if isinstance(blk, TextBlock) else str(blk) for blk in sid_val
             ).strip()
         else:
             sid = str(sid_val).strip() if sid_val is not None else ""
@@ -532,7 +505,7 @@ def process_highlight(
         if not sid or sid == "None":
             continue
 
-        img_id = f"{sid}.jpg"
+        img_id = f"{Path(sid).stem}.jpg"
         ch_val = row[ch_col_idx - 1].value
         vi_val = row[vi_col_idx - 1].value
 
@@ -575,14 +548,12 @@ def process_highlight(
 # Main
 # ---------------------------------------------------------------------------
 
+
 def main():
     parser = argparse.ArgumentParser(
         description="Highlight differences between ch_txt and vi_txt in _align_punctuation.xlsx"
     )
-    parser.add_argument(
-        "--config", required=True,
-        help="Path to alignment config YAML"
-    )
+    parser.add_argument("--config", required=True, help="Path to alignment config YAML")
     args = parser.parse_args()
 
     config_path = Path(args.config).expanduser().resolve()
