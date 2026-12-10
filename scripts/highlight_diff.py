@@ -41,8 +41,8 @@ from openpyxl.utils import get_column_letter
 # Màu sắc (ARGB 8 hex, uppercase)
 # ---------------------------------------------------------------------------
 ARGB_BLACK = "FF000000"
-ARGB_RED = "FFFF0000"
-ARGB_YELLOW = "FFFFFF00"
+ARGB_RED = "FFD32F2F"
+ARGB_YELLOW = "FFD99A00"
 
 # Các màu được coi là "mismatch" → tô vàng
 MISMATCH_COLORS = {
@@ -405,9 +405,7 @@ def process_row(ch_cell_value, vi_cell_value):
             continue
 
         has_placeholder = (
-            ch_tok is not None
-            and ch_tok != "_"
-            and PLACEHOLDER_CHAR in ch_tok
+            ch_tok is not None and ch_tok != "_" and PLACEHOLDER_CHAR in ch_tok
         )
 
         if has_placeholder:

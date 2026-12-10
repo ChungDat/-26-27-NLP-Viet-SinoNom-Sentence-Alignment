@@ -15,6 +15,7 @@ def main() -> None:
         st.Page("pages/3_ocr_sino_nom.py", title="Run SinoNom OCR"),
         st.Page("pages/4_merge_document.py", title="Merge PDF"),
         st.Page("pages/5_label_to_csv.py", title="Label to CSV"),
+        st.Page("pages/6_review_diff.py", title="Review diff"),
     ]
     st.navigation(pages).run()
 
